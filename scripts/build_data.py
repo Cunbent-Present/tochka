@@ -344,6 +344,8 @@ def push_progress(msg):
     """На GitHub сохраняем промежуточный результат, чтобы новые регионы появлялись в Точке сразу."""
     if os.environ.get("GIT_PUSH") != "1":
         return
+    subprocess.run(["node", "scripts/build_search_index.cjs"],
+                   cwd=os.path.join(OUT, ".."), check=True)
     sh = lambda *a: subprocess.run(a, cwd=os.path.join(OUT, ".."), capture_output=True, text=True)
     sh("git", "add", "data")
     if sh("git", "diff", "--cached", "--quiet").returncode == 0:

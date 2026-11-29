@@ -128,6 +128,12 @@ a:hover > .dl-ico .dl-tray,a:focus-visible > .dl-ico .dl-tray{animation-duration
 .search input:focus{outline:none;border-color:var(--accent)}
 .search svg{position:absolute;left:13px;top:13px;width:20px;height:20px;stroke:var(--muted)}
 .search .clear{position:absolute;right:7px;top:7px;width:32px;height:32px;border:0;background:transparent;color:var(--muted);border-radius:8px;font-size:20px}
+.global-results{display:grid;gap:3px;max-height:min(48vh,430px);overflow:auto;padding:8px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:var(--deep)}
+.global-results[hidden]{display:none}
+.global-results .group{padding:6px 8px 3px;color:var(--muted);font-size:12px;font-weight:700}
+.global-results button{width:100%;padding:8px;border:0;border-radius:9px;background:transparent;color:var(--fg);text-align:left;font:inherit;cursor:pointer}
+.global-results button:hover,.global-results button:focus-visible{background:var(--soft)}
+.global-results button small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 .city{flex:none;height:46px;display:flex;align-items:center;gap:6px;padding:0 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font-weight:600;font-size:14px;max-width:180px;box-shadow:var(--deep)}
 .city svg{width:18px;height:18px;flex:none;color:var(--accent)}
 .city span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
