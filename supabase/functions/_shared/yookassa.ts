@@ -9,7 +9,8 @@ export const APP_URL = Deno.env.get('APP_URL') || 'https://tochka-klient.ru/';
 
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const YK_AUTH = 'Basic ' + btoa(`${Deno.env.get('YOOKASSA_SHOP_ID')}:${Deno.env.get('YOOKASSA_SECRET_KEY')}`);
+const shopId = Deno.env.get('YOOKASSA_SHOP_ID');
+const secretKey = Deno.env.get('YOOKASSA_SECRET_KEY');
 
 export const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -19,9 +20,10 @@ export const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
 export async function yookassa(path: string, body?: unknown) {
+  if (!shopId || !secretKey) throw new Error('Не заданы ключи ЮKassa');
   const r = await fetch('https://api.yookassa.ru/v3' + path, {
     method: body ? 'POST' : 'GET',
-    headers: { Authorization: YK_AUTH, 'Content-Type': 'application/json', ...(body ? { 'Idempotence-Key': crypto.randomUUID() } : {}) },
+    headers: { Authorization: 'Basic ' + btoa(`${shopId}:${secretKey}`), 'Content-Type': 'application/json', ...(body ? { 'Idempotence-Key': crypto.randomUUID() } : {}) },
     body: body ? JSON.stringify(body) : undefined
   });
   const data = await r.json().catch(() => null);
