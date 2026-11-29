@@ -1,7 +1,7 @@
 'use strict';
 /* Точка — 3D-карта салонов красоты и барбершопов по всей России.
    Карта: MapLibre GL + OpenFreeMap (векторные тайлы, 3D-дома).
-   Заведения: OpenStreetMap (Overpass API), лицензия ODbL. Поиск городов: Nominatim. */
+   Заведения: собственная статическая база из OpenStreetMap, лицензия ODbL. */
 
 const CATS = {
  bakery:{name:'Пекарня',color:'#B77942',syn:['пекарня','булочная','выпечка','bakery']},
@@ -33,7 +33,6 @@ const CACHE_DAYS = 7;
 const CACHE_MAX = 6000;            // столько заведений максимум держим в памяти браузера
 const NOTES_KEY = 'tochka-notes';
 const VIEW_KEY = 'tochka-view';
-const ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 const STYLE_LIGHT = 'https://tiles.openfreemap.org/styles/liberty';
 const STYLE_DARK = 'https://tiles.openfreemap.org/styles/dark';
 const STYLE_RASTER = {
@@ -150,18 +149,6 @@ function saveCache() {
   }, 800);
 }
 
-async function overpass(q, signal) {
-  let lastErr;
-  for (const url of ENDPOINTS) {
-    try {
-      const r = await fetch(url, { signal, method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return await r.json();
-    } catch (e) { lastErr = e; }
-  }
-  throw lastErr;
-}
-
 /* ---------- своя база (data/*.json, обновляется раз в неделю на GitHub) ----------
    Новый формат — по регионам России: у каждого региона список клеток 1°×1°, где есть заведения.
    Старый формат — по городам с рамкой (s, w, n, e). Пока база пересобирается, понимаем оба. */
@@ -169,19 +156,33 @@ const OSM_TYPES = { n: 'node', w: 'way', r: 'relation' };
 const dbCells = new Set();       // ячейки 0,02° из старой базы городов — живой сервер для них не нужен
 const dbLoading = new Map();
 let dbIndex = [], dbRegions = [];
+let dbComplete = false, dbIndexAvailable = false, searchVersion = '';
 const cellRegions = new Map();   // «55:37» → регионы, у которых там есть заведения
 const cellKey = (lat, lon) => Math.floor(lat) + ':' + Math.floor(lon);
 const dbReady = fetch('data/index.json', { cache: 'no-cache' })
   .then(r => r.ok ? r.json() : {})
   .then(d => {
+    dbIndexAvailable = Array.isArray(d.regions) && Array.isArray(d.cities);
     dbIndex = d.cities || [];
     dbRegions = (d.regions || []).filter(r => r.count && r.cells);
+    dbComplete = d.complete === true;
+    searchVersion = typeof d.searchVersion === 'string' ? d.searchVersion : '';
     for (const r of dbRegions) for (const k of r.cells) {
       if (!cellRegions.has(k)) cellRegions.set(k, []);
       cellRegions.get(k).push(r);
     }
   })
   .catch(() => {});
+let globalIndexPromise;
+function loadGlobalIndex() {
+  if (!globalIndexPromise) globalIndexPromise = dbReady.then(async () => {
+    if (!searchVersion) throw new Error('Поисковый индекс ещё не собран');
+    const response = await fetch(`data/search-index.json?v=${encodeURIComponent(searchVersion)}`);
+    if (!response.ok) throw new Error('Поисковый индекс недоступен');
+    return TochkaGlobalSearch.prepare(await response.json(), CATS);
+  });
+  return globalIndexPromise.catch(error => { globalIndexPromise = null; throw error; });
+}
 function dbCityAt(lat, lon) { return dbIndex.find(c => c.count && lat >= c.s && lat <= c.n && lon >= c.w && lon <= c.e); }
 const NEW_LEADS_KEY = 'tochka-new-leads-v1';
 function notifyNewLeads(c, rows) {
@@ -301,6 +302,7 @@ async function loadView() {
   loading = true;
   try {
     await dbReady;
+    if (!dbIndexAvailable) { setStatus('База временно недоступна. Попробуйте позже.'); return; }
     const c = map.getCenter();
     // 1) своя база — регионы (или города старой базы) грузятся целым файлом, даже на мелком масштабе
     if (map.getZoom() >= 8) {
@@ -315,31 +317,14 @@ async function loadView() {
         await Promise.all(need.map(loadDb));
         setStatus('');
         if (need.some(x => x.loadedOk)) applyFilter();
+        if (need.some(x => x.failedAt > Date.now() - 60000)) {
+          setStatus('Часть базы не загрузилась. Попробуйте позже.');
+          return;
+        }
       }
     }
     if (map.getZoom() < MIN_LOAD_ZOOM) { setStatus(visibleInView().length ? '' : 'Приблизьте карту, чтобы загрузить заведения'); return; }
-    // 2) всё, что вне базы, — живьём с сервера OpenStreetMap (только область вокруг центра)
-    const b = map.getBounds();
-    const S = Math.max(b.getSouth(), c.lat - 0.1), N = Math.min(b.getNorth(), c.lat + 0.1);
-    const W = Math.max(b.getWest(), c.lng - 0.18), E = Math.min(b.getEast(), c.lng + 0.18);
-    const missing = [];
-    for (let i = Math.floor(S / CELL); i <= Math.floor(N / CELL); i++)
-      for (let j = Math.floor(W / CELL); j <= Math.floor(E / CELL); j++) {
-        const k = i + ':' + j;
-        if (!loadedCells.has(k) && !dbCells.has(k) && !dbCovers(i, j)) missing.push([i, j, k]);
-      }
-    if (!missing.length) { setStatus(''); return; }
-    const s = Math.min(...missing.map(m => m[0])) * CELL, n = (Math.max(...missing.map(m => m[0])) + 1) * CELL;
-    const w = Math.min(...missing.map(m => m[1])) * CELL, e = (Math.max(...missing.map(m => m[1])) + 1) * CELL;
-    const bb = `${s.toFixed(4)},${w.toFixed(4)},${n.toFixed(4)},${e.toFixed(4)}`;
-    const q = `[out:json][timeout:25];(nwr["shop"~"^(hairdresser|beauty|massage|tattoo)$"](${bb});nwr["amenity"~"^(spa|massage)$"](${bb});nwr["leisure"="spa"](${bb}););out center tags;`;
-    setStatus('Загружаю заведения…');
-    const data = await overpass(q);
-    let added = 0;
-    for (const el of data.elements || []) { const p = parseEl(el); if (p && !places.has(p.id)) { places.set(p.id, p); added++; } }
-    missing.forEach(m => loadedCells.add(m[2]));
-    saveCache(); setStatus('');
-    if (added) applyFilter();
+    setStatus(visibleInView().length || dbComplete ? '' : 'База этого района ещё пополняется.');
   } catch {
     setStatus('Не удалось загрузить данные. Проверьте интернет и подвигайте карту.');
   } finally {
@@ -625,16 +610,16 @@ function flyToCity(lat, lon, zoom = 13.6) {
 $('#clist').innerHTML = CITIES.map(([n], i) => `<button type="button" data-i="${i}">${esc(n)}</button>`).join('');
 $('#clist').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { const [, la, lo] = CITIES[+b.dataset.i]; flyToCity(la, lo); } };
 function openSheet() { $('#cp').hidden = false; $('#cq').value = ''; $('#cres').innerHTML = ''; setTimeout(() => $('#cq').focus(), 50); }
-function closeSheet() { $('#cp').hidden = true; }
+function closeSheet() { gq++; $('#cp').hidden = true; }
 $('#city').onclick = openSheet;
 $('#cpx').onclick = closeSheet;
 $('#cp').addEventListener('click', e => { if (e.target.id === 'cp') closeSheet(); });
 
-let gt, gq = 0;
+let gt, gq = 0, cityMatches = [], cityPlaceMatches = [];
 $('#cq').addEventListener('input', () => {
   clearTimeout(gt);
   const q = $('#cq').value.trim();
-  if (q.length < 3) { $('#cres').innerHTML = ''; return; }
+  if (q.length < 3) { gq++; $('#cres').innerHTML = ''; return; }
   const local = CITIES.filter(([n]) => norm(n).startsWith(norm(q)));
   if (local.length) $('#cres').innerHTML = local.map(([n, la, lo]) => `<button class="res" type="button" data-lat="${la}" data-lon="${lo}" data-z="13.6">${esc(n)}</button>`).join('');
   gt = setTimeout(() => geocode(q), 550);
@@ -645,19 +630,43 @@ async function geocode(q) {
   const my = ++gq;
   $('#cres').innerHTML = '<div class="small">Ищу…</div>';
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=ru&accept-language=ru&limit=6&q=${encodeURIComponent(q)}`);
-    const d = await r.json();
+    const index = await loadGlobalIndex();
     if (my !== gq) return;
-    $('#cres').innerHTML = d.length ? d.map(x => {
-      const big = ['city', 'town', 'administrative', 'state', 'county'].includes(x.type) || x.addresstype === 'city' || x.addresstype === 'town';
-      const [first, ...rest] = x.display_name.split(', ');
-      return `<button class="res" type="button" data-lat="${x.lat}" data-lon="${x.lon}" data-z="${big ? 13.6 : 16.2}">${esc(first)}<small>${esc(rest.slice(0, 3).join(', '))}</small></button>`;
-    }).join('') : '<div class="small">Ничего не нашлось. Попробуйте написать иначе.</div>';
+    cityMatches = TochkaGlobalSearch.suggestCities(index, q, 8);
+    const center = map.getCenter();
+    cityPlaceMatches = q.length >= 3 ? TochkaGlobalSearch.suggestPlaces(index, q, CATS,
+      TochkaSearch.score, { lat: center.lat, lon: center.lng }, 6) : [];
+    $('#cres').innerHTML = cityMatches.map((x, i) =>
+      `<button class="res" type="button" data-city-i="${i}">${esc(x.name)}<small>${esc(x.region || 'Город')}</small></button>`).join('') +
+      cityPlaceMatches.map((p, i) => `<button class="res" type="button" data-place-i="${i}">${esc(p.name)}<small>${esc([p.city, p.addr].filter(Boolean).join(', '))}</small></button>`).join('') ||
+      '<div class="small">В собранной базе ничего не нашлось. Попробуйте другое название.</div>';
   } catch {
     if (my === gq) $('#cres').innerHTML = '<div class="small">Поиск сейчас недоступен. Выберите город из списка ниже.</div>';
   }
 }
-$('#cres').onclick = e => { const b = e.target.closest('[data-lat]'); if (b) flyToCity(+b.dataset.lat, +b.dataset.lon, +b.dataset.z); };
+async function openGlobalPlace(p) {
+  closeSheet();
+  $('#q').value = '';
+  cat = 'all'; noSite = false; favOnly = false;
+  catChips.forEach((button, index) => button.setAttribute('aria-pressed', index === 0));
+  document.querySelector('.nosite')?.setAttribute('aria-pressed', 'false');
+  document.querySelector('.favchip')?.setAttribute('aria-pressed', 'false');
+  applyFilter();
+  go('v-map');
+  const file = [...dbRegions, ...dbIndex].find(x => x.slug === p.slug);
+  if (file) await loadDb(file);
+  if (!places.has(p.id)) { flyToCity(p.lat, p.lon, 16.5); return toast('Карточка пока недоступна. Проверьте этот район позже.'); }
+  applyFilter();
+  select(p.id, true);
+}
+$('#cres').onclick = e => {
+  const city = e.target.closest('[data-city-i]');
+  if (city) { const x = cityMatches[+city.dataset.cityI]; if (x) flyToCity(x.lat, x.lon); return; }
+  const place = e.target.closest('[data-place-i]');
+  if (place) { const p = cityPlaceMatches[+place.dataset.placeI]; if (p) openGlobalPlace(p); return; }
+  const local = e.target.closest('[data-lat]');
+  if (local) flyToCity(+local.dataset.lat, +local.dataset.lon, +local.dataset.z);
+};
 
 /* ---------- избранное ---------- */
 const FAV_KEY = 'tochka-favs';
@@ -732,12 +741,9 @@ function openAddForm(lngLat, p) {
 }
 async function reverseFill({ lat, lon }) {
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=ru&zoom=18&lat=${lat}&lon=${lon}`);
-    const a = (await r.json()).address || {};
-    const street = [a.road || a.pedestrian || a.footway || a.square, a.house_number].filter(Boolean).join(', ');
-    if (street && !$('#aAddr').value) $('#aAddr').value = street;
-    pickCity = a.city || a.town || a.village || '';
-  } catch { /* адрес можно ввести вручную */ }
+    const city = TochkaGlobalSearch.nearestCity(await loadGlobalIndex(), lat, lon);
+    if (city) pickCity = city.name;
+  } catch { /* город и адрес можно ввести вручную */ }
 }
 function closeAdd() { $('#as').hidden = true; editId = null; }
 $('#asx').onclick = closeAdd;
@@ -1347,6 +1353,51 @@ function applyFilter() {
 let ft; $('#q').addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(applyFilter, 200); });
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyFilter(); $('#q').blur(); } });
 $('#clear').onclick = () => { $('#q').value = ''; applyFilter(); };
+
+let globalTimer, globalSequence = 0, globalCityMatches = [], globalPlaceMatches = [];
+const globalBox = $('#globalResults');
+function hideGlobalResults() { globalSequence++; globalBox.hidden = true; globalBox.innerHTML = ''; }
+async function showGlobalResults() {
+  const q = $('#q').value.trim(), my = ++globalSequence;
+  if (q.length < 2) return hideGlobalResults();
+  globalBox.hidden = false;
+  globalBox.innerHTML = '<span class="group">Ищу по всей собранной базе…</span>';
+  try {
+    const index = await loadGlobalIndex();
+    if (my !== globalSequence || q !== $('#q').value.trim()) return;
+    globalCityMatches = TochkaGlobalSearch.suggestCities(index, q, 4);
+    const center = map.getCenter();
+    globalPlaceMatches = q.length >= 3 ? TochkaGlobalSearch.suggestPlaces(index, q, CATS,
+      TochkaSearch.score, { lat: center.lat, lon: center.lng }, 10) : [];
+    const cityHtml = globalCityMatches.map((x, i) => `<button type="button" data-global-city="${i}">${esc(x.name)}<small>${esc(x.region || 'Город')}</small></button>`).join('');
+    const placeHtml = globalPlaceMatches.map((p, i) => `<button type="button" data-global-place="${i}">${esc(p.name)}<small>${esc([p.city, p.addr].filter(Boolean).join(', '))}</small></button>`).join('');
+    globalBox.innerHTML = `${cityHtml ? '<span class="group">Города</span>' + cityHtml : ''}${placeHtml ? '<span class="group">Заведения по всей базе</span>' + placeHtml : ''}` ||
+      '<span class="group">В собранной базе совпадений нет</span>';
+  } catch {
+    if (my === globalSequence) globalBox.innerHTML = '<span class="group">Общий поиск пока недоступен. Поиск рядом работает.</span>';
+  }
+}
+$('#q').addEventListener('input', () => {
+  clearTimeout(globalTimer);
+  if ($('#q').value.trim().length < 2) return hideGlobalResults();
+  globalTimer = setTimeout(showGlobalResults, 350);
+});
+$('#clear').addEventListener('click', hideGlobalResults);
+globalBox.addEventListener('click', e => {
+  const cityButton = e.target.closest('[data-global-city]');
+  if (cityButton) {
+    const city = globalCityMatches[+cityButton.dataset.globalCity];
+    if (city) { $('#q').value = ''; applyFilter(); hideGlobalResults(); flyToCity(city.lat, city.lon); }
+    return;
+  }
+  const placeButton = e.target.closest('[data-global-place]');
+  if (placeButton) {
+    const place = globalPlaceMatches[+placeButton.dataset.globalPlace];
+    if (place) { hideGlobalResults(); openGlobalPlace(place); }
+  }
+});
+document.addEventListener('click', e => { if (!e.target.closest('.topbar')) hideGlobalResults(); });
+$('#q').addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Enter') hideGlobalResults(); });
 
 const chips = $('#chips');
 function chip(label, color, on, onclick, extra = '') {
