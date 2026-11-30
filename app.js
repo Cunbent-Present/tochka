@@ -792,7 +792,7 @@ try {
 } catch { /* без хранилища — просто без режима проверки */ }
 // yookassa: true — показывать оплату СБП/картой (когда ЮKassa одобрит магазин и в Supabase будут функции pay и
 // yookassa-webhook, см. ОПЛАТА.md). Оплата переводом через Telegram остаётся в любом случае.
-const PLAN = { price: 290, trialDays: 3, tg: 'cunbent', yookassa: new URLSearchParams(location.search).has('pay-test') };
+const PLAN = { price: 290, trialDays: 3, tg: 'cunbent', yookassa: true };
 const SESSION_KEY = 'tochka-session', ACCT_KEY = 'tochka-acct';
 const REFERRAL_KEY = 'tochka-pending-referral';
 try {
