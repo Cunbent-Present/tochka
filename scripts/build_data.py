@@ -317,7 +317,7 @@ def protect_existing():
         print("Секрета SUPABASE_SECRET_KEY нет — контакты остаются в файлах.", flush=True)
         return
     for name in sorted(os.listdir(OUT)):
-        if not name.endswith(".json") or name == "index.json":
+        if not name.endswith(".json") or name in ("index.json", "search-index.json"):
             continue
         path = os.path.join(OUT, name)
         with open(path, encoding="utf-8") as f:
