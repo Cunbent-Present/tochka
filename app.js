@@ -300,6 +300,8 @@ async function loadView() {
   if (firstRunPending()) return;
   if (loading) { pending = true; return; }
   loading = true;
+  $('#dataLoading').hidden = false;
+  drawList();
   try {
     await dbReady;
     if (!dbIndexAvailable) { setStatus('База временно недоступна. Попробуйте позже.'); return; }
@@ -329,9 +331,10 @@ async function loadView() {
     setStatus('Не удалось загрузить данные. Проверьте интернет и подвигайте карту.');
   } finally {
     loading = false;
+    $('#dataLoading').hidden = true;
     firstDataReady = true;
     updateMapLoading();
-    if (document.querySelector('.item.skel')) drawList();   // заготовки строк — заменить на итог загрузки
+    drawList();
     if (pending) { pending = false; loadView(); }
   }
 }
@@ -353,25 +356,46 @@ const map = new maplibregl.Map({
   attributionControl: { compact: true }
 });
 let styleLoaded = false, mapLoaded = false, usingRaster = false, mapErrorCount = 0, rasterErrorCount = 0;
+let rasterCredit;
 function useRasterFallback() {
   if (usingRaster) return;
   usingRaster = true;
   rasterErrorCount = 0;
   styleLoaded = false;
   updateMapLoading();
-  const credit = document.createElement('a');
-  credit.href = 'https://www.openstreetmap.org/copyright';
-  credit.textContent = '© OpenStreetMap contributors';
-  credit.target = '_blank';
-  credit.rel = 'noopener';
-  credit.style.cssText = 'position:absolute;z-index:5;right:8px;bottom:124px;padding:3px 6px;border-radius:5px;background:#fff;color:#253047;font:11px sans-serif;text-decoration:none';
-  map.getContainer().append(credit);
+  if (!rasterCredit) {
+    rasterCredit = document.createElement('a');
+    rasterCredit.href = 'https://www.openstreetmap.org/copyright';
+    rasterCredit.textContent = '© OpenStreetMap contributors';
+    rasterCredit.target = '_blank';
+    rasterCredit.rel = 'noopener';
+    rasterCredit.style.cssText = 'position:absolute;z-index:5;right:8px;bottom:124px;padding:3px 6px;border-radius:5px;background:#fff;color:#253047;font:11px sans-serif;text-decoration:none';
+    map.getContainer().append(rasterCredit);
+  }
+  $('#mapMode').hidden = false;
+  map.setPitch(0);
   map.setStyle(STYLE_RASTER, { diff: false });
   map.resize();
+  syncTilt();
 }
+$('#retry3d').onclick = () => {
+  if (!usingRaster) return;
+  usingRaster = false;
+  styleLoaded = false;
+  mapErrorCount = 0;
+  mapFailure = false;
+  $('#mapMode').hidden = true;
+  rasterCredit?.remove();
+  rasterCredit = null;
+  map.setStyle(DARK ? STYLE_DARK : STYLE_LIGHT, { diff: false });
+  setTimeout(() => { if (!usingRaster && !styleLoaded) useRasterFallback(); }, 12000);
+  map.easeTo({ pitch: 52, zoom: Math.max(map.getZoom(), 15), duration: REDUCE ? 0 : 600 });
+  syncTilt();
+};
 map.on('error', e => {
   console.warn(e && e.error);
-  if (!usingRaster && (!mapLoaded || !styleLoaded || ++mapErrorCount >= 3)) { useRasterFallback(); return; }
+  // Случайная ошибка шрифта или одного тайла не должна отключать 3D.
+  if (!usingRaster && e.sourceId === 'openmaptiles' && ++mapErrorCount >= 8) { useRasterFallback(); return; }
   if (usingRaster && ++rasterErrorCount >= 3) { mapFailure = true; updateMapLoading(); }
 });
 
@@ -528,7 +552,7 @@ function bootMapView() {
 map.on('load', () => { mapLoaded = true; if (rasterErrorCount < 3) mapFailure = false; bootMapView(); updateMapLoading(); if (usingRaster) setStatus(''); });
 // Список должен работать, даже когда картографический сервер долго не отвечает.
 setTimeout(bootMapView, 1200);
-setTimeout(() => { if (!mapLoaded) useRasterFallback(); }, 5000);
+setTimeout(() => { if (!mapLoaded) useRasterFallback(); }, 12000);
 setTimeout(() => { if (!mapLoaded) { mapFailure = true; updateMapLoading(); } }, 14000);
 addEventListener('pageshow', resizeMapViewport);
 addEventListener('orientationchange', resizeMapViewport);
@@ -583,10 +607,11 @@ map.on('moveend', () => {
 
 $('#zin').onclick = () => map.zoomIn();
 $('#zout').onclick = () => map.zoomOut();
-function syncTilt() { const on = map.getPitch() > 5; $('#tilt').textContent = on ? '2D' : '3D'; $('#tilt').setAttribute('aria-pressed', on); const s3 = document.getElementById('sw3d'); if (s3) s3.setAttribute('aria-checked', on); }
+function syncTilt() { const on = !usingRaster && map.getPitch() > 5 && map.getZoom() >= 14; $('#tilt').textContent = on ? '2D' : '3D'; $('#tilt').setAttribute('aria-pressed', on); const s3 = document.getElementById('sw3d'); if (s3) s3.setAttribute('aria-checked', on); }
 $('#tilt').onclick = () => {
-  const flat = map.getPitch() > 5;
-  map.easeTo({ pitch: flat ? 0 : 55, bearing: flat ? 0 : -14, duration: REDUCE ? 0 : 900 });
+  if (usingRaster) { $('#retry3d').click(); return; }
+  const flat = map.getPitch() > 5 && map.getZoom() >= 14;
+  map.easeTo({ pitch: flat ? 0 : 55, bearing: flat ? 0 : -14, zoom: flat ? map.getZoom() : Math.max(map.getZoom(), 15), duration: REDUCE ? 0 : 900 });
 };
 $('#loc').onclick = () => {
   if (!navigator.geolocation) return toast('Геолокация недоступна');
@@ -1467,9 +1492,10 @@ function drawList() {
   if (sortMode === 'lead' && !isPro()) sortMode = 'near';
   const rows = src.map(p => ({ p, d: distM(cc, [p.lat, p.lon]), s: lead(p).score }))
     .sort(sortMode === 'lead' ? (a, z) => z.s - a.s || a.d - z.d : (a, z) => a.d - z.d).slice(0, 150);
+  const countText = src.length > rows.length ? `Показаны ${rows.length} из ${src.length.toLocaleString('ru-RU')}` : `${rows.length}`;
   if (current === 'v-list') {
     const L = $('#list');
-    L.innerHTML = `<div class="list-head"><div><b>${favOnly ? 'Избранное' : 'На карте'}: ${rows.length}</b><div class="small">загружено ${places.size.toLocaleString('ru-RU')}</div></div>
+    L.innerHTML = `<div class="list-head"><div><b>${favOnly ? 'Избранное' : 'На карте'}: ${countText}</b><div class="small">${loading ? 'База района ещё загружается · ' : ''}загружено ${places.size.toLocaleString('ru-RU')}</div></div>
       <div class="seg" role="group" aria-label="Сортировка">
         <button type="button" data-sort="near" aria-pressed="${sortMode === 'near'}">Ближе</button>
         <button type="button" data-sort="lead" aria-pressed="${sortMode === 'lead'}" title="Сначала те, кому больше всего нужен сайт">Лучшие клиенты</button>
@@ -1477,13 +1503,13 @@ function drawList() {
     L.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { if (b.dataset.sort === 'lead' && needPro('sort')) return; sortMode = b.dataset.sort; store.set('tochka-sort', sortMode); drawList(); L.scrollTop = 0; });
     bindItems(L);
   }
-  if (!sel) drawNear(rows);
+  if (!sel) drawNear(rows, src.length);
 }
 // шторка без выбранного заведения: «Рядом» со сводкой
-function drawNear(rows) {
+function drawNear(rows, total) {
   const noSiteN = rows.filter(r => lead(r.p).kind !== 'own').length;
   $('#card').innerHTML = `<div class="near-h"><b>${favOnly ? 'Избранное' : 'Рядом'}</b>
-    <div class="small">${rows.length ? `${rows.length} ${plural(rows.length, ['заведение', 'заведения', 'заведений'])} · ${noSiteN} без своего сайта` : loading ? 'Загружаю заведения…' : emptyText()}</div></div>`
+    <div class="small">${rows.length ? `${total > rows.length ? `Показаны ${rows.length} из ${total.toLocaleString('ru-RU')}` : `${rows.length} ${plural(rows.length, ['заведение', 'заведения', 'заведений'])}`} · ${noSiteN} без своего сайта${loading ? ' · база ещё загружается' : ''}` : loading ? 'Загружаю заведения…' : emptyText()}</div></div>`
     + (rows.length ? rows.slice(0, 60).map(itemHtml).join('') : loading ? skeleton(3) : '');
   bindItems($('#card'));
 }

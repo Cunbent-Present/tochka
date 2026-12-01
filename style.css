@@ -151,6 +151,9 @@ a:hover > .dl-ico .dl-tray,a:focus-visible > .dl-ico .dl-tray{animation-duration
 .chip-sep{flex:none;width:1px;background:var(--line);margin:4px 2px}
 .status{position:absolute;top:calc(112px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:7;background:var(--panel);border:1px solid var(--line);border-radius:999px;
   padding:7px 14px;font-size:13px;box-shadow:var(--deep);white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis}
+.data-loading,.map-mode{position:absolute;z-index:7;left:14px;top:calc(164px + env(safe-area-inset-top,0px));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:12px;box-shadow:var(--deep)}
+.data-loading{top:calc(204px + env(safe-area-inset-top,0px))}
+.map-mode button{border:0;background:none;color:var(--accent);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 .tools{position:absolute;right:max(10px,env(safe-area-inset-right,0px));top:calc(112px + env(safe-area-inset-top,0px));z-index:5;display:flex;flex-direction:column;
   background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--deep)}
 .tools button{width:42px;height:42px;border:0;background:transparent;font-size:20px;display:grid;place-items:center;transition:background-color .15s ease,transform .12s ease}
@@ -395,6 +398,7 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;background
   .toast{bottom:28px;left:calc(50% + var(--rail) / 2)}
   .topbar{right:calc(var(--panelw) + 28px);max-width:720px;top:14px;left:14px}
   .status,.pickbar{top:118px;left:calc((100% - var(--panelw) - 14px) / 2)}
+  .data-loading,.map-mode{left:14px;right:calc(var(--panelw) + 28px);width:max-content;max-width:calc(100% - var(--panelw) - 42px)}
   .tools{top:auto;bottom:24px;right:calc(var(--panelw) + 28px)}
   .drawer{left:auto;right:14px;top:14px;bottom:14px;width:var(--panelw);height:auto;border-radius:20px;box-shadow:var(--deep);transform:none!important;border:1px solid var(--line)}
   .grab{display:none}

@@ -25,7 +25,7 @@
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261201-map1">
   <link rel="stylesheet" href="workspace.css?v=20261123-type1">
 <link rel="stylesheet" href="buttons.css?v=1">
 <link rel="stylesheet" href="design-refresh.css?v=1">
@@ -77,6 +77,8 @@
       <div class="chips" id="chips"></div>
     </div>
     <div class="status" id="status" hidden></div>
+    <div class="data-loading" id="dataLoading" role="status" aria-live="polite" hidden>Загружаю заведения этого района…</div>
+    <div class="map-mode" id="mapMode" role="status" hidden>Карта временно в 2D · <button id="retry3d" type="button">Вернуть 3D</button></div>
     <div class="tools">
       <button id="zin" type="button" aria-label="Приблизить">+</button>
       <button id="zout" type="button" aria-label="Отдалить">−</button>
@@ -336,7 +338,7 @@
 <script src="search.js?v=20261129-search1"></script>
 <script src="global-search.js?v=20261129-search1"></script>
 <script src="site-info.js?v=20261127-site-info1"></script>
-<script src="app.js?v=20261201-design1"></script>
+<script src="app.js?v=20261201-map1"></script>
 <script src="workspace.js"></script>
 <script src="buttons.js?v=1"></script>
 <script src="push.js?v=20261127-guide"></script>

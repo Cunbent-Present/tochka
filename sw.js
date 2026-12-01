@@ -1,10 +1,10 @@
 // Кэширует оболочку приложения, чтобы оно быстро открывалось и ставилось на телефон.
-const CACHE = 'tochka-v45-design';
+const CACHE = 'tochka-v46-map';
 const DATA_CACHE = 'tochka-data-v1';
 const MAX_DATA_FILES = 16;
 const CORE = [
-  './', 'index.html', 'style.css', 'search.js?v=20261129-search1', 'global-search.js?v=20261129-search1', 'site-info.js?v=20261127-site-info1',
-  'app.js?v=20261201-design1', 'workspace.css?v=20261123-type1', 'workspace.js',
+  './', 'index.html', 'style.css?v=20261201-map1', 'search.js?v=20261129-search1', 'global-search.js?v=20261129-search1', 'site-info.js?v=20261127-site-info1',
+  'app.js?v=20261201-map1', 'workspace.css?v=20261123-type1', 'workspace.js',
   'buttons.css?v=1', 'buttons.js?v=1', 'design-refresh.css?v=1', 'push.js?v=20261127-guide',
   'completeness.js', 'diamond-3d.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'
