@@ -44,9 +44,9 @@ test('подтверждённая неработающая ссылка и не
 test('некорректные и исполняемые URL не становятся ссылками сайта', () => {
   for (const url of ['javascript:alert(1)', 'data:text/html,test', 'https://user:pass@example.ru', 'не ссылка']) assert.equal(info.safeUrl(url), '');
 });
-test('ручной поиск включает название, город и адрес, но не контакты', () => {
-  const url = new URL(info.searchUrl({ name: 'Кофе & хлеб', city: 'Москва', addr: 'Мира, 2', phone: 'SECRET' }));
-  assert.equal(url.searchParams.get('text'), 'Кофе & хлеб Москва Мира, 2 официальный сайт');
+test('ручной поиск включает категорию, название, город и адрес, но не контакты', () => {
+  const url = new URL(info.searchUrl({ category: 'Барбершоп', name: 'Бритва', city: 'Казань', addr: 'Баумана, 25', phone: 'SECRET' }));
+  assert.equal(url.searchParams.get('text'), 'Барбершоп Бритва Казань Баумана, 25 официальный сайт');
 });
 test('каталоги открываются с названием и адресом для ручной сверки', () => {
   const urls = info.directoryUrls({ name: 'Зёрна', city: 'Москва', addr: 'Тверская, 1', phone: 'SECRET' });

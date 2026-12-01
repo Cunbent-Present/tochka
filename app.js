@@ -256,7 +256,7 @@ function siteInfoHtml(p) {
     ${related.map(([label, url]) => `<small>${esc(label)} из OpenStreetMap: <a href="${esc(TochkaSiteInfo.safeUrl(url))}" target="_blank" rel="noopener">${esc(new URL(TochkaSiteInfo.safeUrl(url)).hostname)}</a> · относится к сети, проверьте филиал</small>`).join('')}
     ${info.method ? `<small>Проверяли: ${esc(info.method)}</small>` : ''}
     <small>${date ? `Проверка: ${esc(date)}${info.stale ? ' · данные старше 30 дней' : ''}` : 'Дата проверки неизвестна'}</small>
-    <a class="site-search" href="${esc(TochkaSiteInfo.searchUrl(p))}" target="_blank" rel="noopener">Найти сайт в Яндексе</a>
+    <a class="site-search" href="${esc(TochkaSiteInfo.searchUrl({ ...p, category: CATS[p.cat]?.name, city: p.city || dbCityAt(p.lat, p.lon)?.name || nearestCity(p.lat, p.lon) }))}" target="_blank" rel="noopener">Найти сайт в Яндексе</a>
     <span class="site-info-links">Проверить карточку: <a href="${esc(directories.yandex)}" target="_blank" rel="noopener">Яндекс Карты</a> · <a href="${esc(directories.gis)}" target="_blank" rel="noopener">2ГИС</a></span>
     </div>`;
 }

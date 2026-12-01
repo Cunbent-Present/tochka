@@ -64,7 +64,7 @@
     return { label, detail, url, type: t, source, date, stale, method: methods[p.chk?.how] || '', status: check?.status || '' };
   }
   function searchUrl(p) {
-    return 'https://yandex.ru/search/?text=' + encodeURIComponent([p.name, p.city, p.addr, 'официальный сайт'].filter(Boolean).join(' '));
+    return 'https://yandex.ru/search/?text=' + encodeURIComponent([p.category, p.name, p.city, p.addr, 'официальный сайт'].filter(Boolean).join(' '));
   }
   function directoryUrls(p) {
     const query = [p.name, p.city, p.addr].filter(Boolean).join(' ');
