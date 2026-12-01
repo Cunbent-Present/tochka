@@ -12,9 +12,10 @@ function workspaceSync(){
  if(privateModeOn())$('#profileAccess').innerHTML=privateMask('email');
  else $('#profileAccess').textContent=session ? session.user.email : 'Профиль на этом устройстве';
  $('#workspaceSaved').textContent=Object.keys(favs).length;
- $('#workspaceSent').textContent=notes.filter(isContacted).length;
- $('#workspaceReplies').textContent=notes.filter(isAnswered).length;
- $('#workspaceDeals').textContent=notes.filter(n=>n.s==='deal').length;
+ const crmStats=TochkaCrmStats.counts(notes);
+ $('#workspaceSent').textContent=crmStats.contacted;
+ $('#workspaceReplies').textContent=crmStats.answered;
+ $('#workspaceDeals').textContent=crmStats.deals;
  $('#membershipState').textContent=acct?.admin?'Администратор':acct?.state==='active'?'Активна':acct?.state==='trial'?'Пробный доступ':'Подписка';
  if(!session)$('#pProSub').textContent='Контакты и инструменты откроются после входа.';
  $('#workspaceTheme').setAttribute('aria-label',DARK?'Включить светлую тему':'Включить тёмно-синюю тему');
