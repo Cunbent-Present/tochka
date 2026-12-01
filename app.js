@@ -1974,8 +1974,15 @@ function renderCrm() {
   $('#successSummary').textContent = contacted
     ? `Ты написал ${contacted} клиентам — ответили ${answered}, договорились ${cnt('deal')}.`
     : 'Отмечай воронку клиентов — здесь появятся ответы и договорённости.';
-  $('#kpis').innerHTML = [[contacted, 'написал'], [answered, 'ответили'], [cnt('deal'), 'договорились']]
-    .map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
+  const progress = [
+    [contacted, 'Написал', notes.length, 'от всех клиентов'],
+    [answered, 'Ответили', contacted, 'от тех, кому написал'],
+    [cnt('deal'), 'Договорились', answered, 'от ответивших']
+  ];
+  $('#kpis').innerHTML = progress.map(([value, label, total, detail]) => {
+    const percent = total ? Math.round(value / total * 100) : 0;
+    return `<div class="kpi"><b>${value}</b><span class="kpi-label">${label}</span><small class="kpi-detail">${percent}% ${detail}</small><span class="kpi-meter" role="meter" aria-label="${label}: ${percent}% ${detail}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span></div>`;
+  }).join('');
   const max = Math.max(1, ...STATUSES.map(([k]) => cnt(k)));
   $('#funnel').innerHTML = STATUSES.map(([k, l]) => `<div class="fr"><span>${l}</span><div class="track"><div class="fill" style="width:${cnt(k) / max * 100}%;background:${BAR[k]}"></div></div><b>${cnt(k)}</b></div>`).join('');
   $('#conv').textContent = contacted ? `ответили ${Math.round(answered / contacted * 100)}%` : '';
