@@ -271,7 +271,11 @@ function applyChecks(m) {
     const p = places.get(id); if (!p) continue;
     p.sourceSite ??= p.site;
     p.chk = { s, d, how, url };
-    if ((s === 'own' || s === 'rec') && TochkaSiteInfo.safeUrl(url) && siteKind(p) !== 'own') p.site = url;
+    const oldLink = m._links?.[id];
+    const originalDead = Array.isArray(oldLink) && oldLink[0] === 'dead' &&
+      TochkaSiteInfo.sameUrl(oldLink[2] || p.site, p.site);
+    if ((s === 'own' || s === 'rec') && TochkaSiteInfo.safeUrl(url) &&
+        (siteKind(p) !== 'own' || originalDead)) p.site = url;
     leadCache.delete(p);
   }
   for (const [id, value] of Object.entries(m._links || {})) {

@@ -345,11 +345,13 @@ def main():
             site_url = site if re.match(r"^https?://", site, re.I) else "https://" + site
             previous = links.get(pid, [])
             recent = len(previous) >= 3 and previous[2] == site_url and previous[1] > stale and previous[0] != "unknown"
+            old_dead = len(previous) >= 2 and previous[0] == "dead" and (len(previous) < 3 or previous[2] == site_url)
+            known_vk = bool(VK_KEY and pid in vk)
             if site and kind_of(site) in ("own", "rec") and not recent:
                 link_todo.append((pid, site if re.match(r"^https?://", site, re.I) else "https://" + site))
-            if site and kind_of(site) == "own":
-                continue          # свой сайт уже указан в OSM
-            if old and old[2] > stale:
+            if site and kind_of(site) == "own" and not (old_dead and known_vk):
+                continue          # рабочий сайт уже указан; мёртвый перепроверим по известному ВК
+            if old and old[2] > stale and not (old_dead and known_vk and old[0] not in ("own", "rec")):
                 continue          # проверяли недавно
             phone = (contacts.get(pid) or ("", ""))[0] or t.get("phone") or t.get("contact:phone") or ""
             todo.append((pid, t.get("name", ""), "" if phone == "*" else phone, town_of(t, region_town)))

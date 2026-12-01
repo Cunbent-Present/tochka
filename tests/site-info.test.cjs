@@ -70,3 +70,18 @@ test('подмешивание отчёта не переносит ошибку
   context.applyChecks({ _links: { n1: ['ok', '2026-11-27', 'https://new.example.ru'] } });
   assert.equal(info.describe(p).label, 'Сайт открывался');
 });
+
+test('сайт из известного ВК заменяет неработающую ссылку OSM у того же филиала', () => {
+  const fs = require('node:fs'), vm = require('node:vm');
+  const source = fs.readFileSync(require('node:path').join(__dirname, '../app.js'), 'utf8');
+  const start = source.indexOf('function applyChecks(m) {');
+  const end = source.indexOf('let loading =', start);
+  const p = { id: 'n1', site: 'https://old.example.ru/' };
+  const context = { places: new Map([['n1', p]]), leadCache: new WeakMap(), TochkaSiteInfo: info, siteKind: info.kind };
+  vm.runInNewContext(source.slice(start, end), context);
+  context.applyChecks({ n1: ['own', 'https://new.example.ru/branch', '2026-12-01', 'v'],
+    _links: { n1: ['dead', '2026-11-17', 'https://old.example.ru/'] } });
+  assert.equal(p.site, 'https://new.example.ru/branch');
+  assert.match(info.describe(p).source, /ВКонтакте/);
+  assert.equal(info.kind(p), 'own');
+});
