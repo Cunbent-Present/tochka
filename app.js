@@ -187,7 +187,7 @@ function dbCityAt(lat, lon) { return dbIndex.find(c => c.count && lat >= c.s && 
 const NEW_LEADS_KEY = 'tochka-new-leads-v1';
 function notifyNewLeads(c, rows) {
   if (!store.get('tochka-remind', true) || !c.updated) return;
-  const center = map.getCenter();
+  const center = viewCenter();
   const area = `${c.slug}:${Math.round(center.lat * 10)}:${Math.round(center.lng * 10)}`;
   const count = rows.reduce((n, [id, lat, lon, tags]) => {
     if (Math.abs(lat - center.lat) > .08 || Math.abs(lon - center.lng) > .13) return n;
@@ -288,6 +288,15 @@ function applyChecks(m) {
 }
 
 let loading = false, pending = false, firstDataReady = false, mapFailure = false;
+function viewCenter() { return map ? map.getCenter() : { lat: startupCenter.lat, lng: startupCenter.lng }; }
+function viewZoom() { return map ? map.getZoom() : 13; }
+function viewBounds() {
+  if (map) return map.getBounds();
+  const c = viewCenter();
+  return { getSouth: () => c.lat - .08, getNorth: () => c.lat + .08,
+    getWest: () => c.lng - .13, getEast: () => c.lng + .13,
+    contains: ([lon, lat]) => Math.abs(lat - c.lat) <= .08 && Math.abs(lon - c.lng) <= .13 };
+}
 function updateMapLoading() {
   const box = $('#mapLoading');
   if (!mapFailure && mapLoaded && firstDataReady) { box.hidden = true; return; }
@@ -309,11 +318,11 @@ async function loadView() {
   try {
     await dbReady;
     if (!dbIndexAvailable) { setStatus('База временно недоступна. Попробуйте позже.'); return; }
-    const c = map.getCenter();
+    const c = viewCenter();
     // 1) своя база — регионы (или города старой базы) грузятся целым файлом, даже на мелком масштабе
-    if (map.getZoom() >= 8) {
+    if (viewZoom() >= 8) {
       const fresh = x => !x.loadedOk && !(x.failedAt > Date.now() - 60000);
-      const need = dbRegionsNear(c, map.getBounds()).filter(fresh);
+      const need = dbRegionsNear(c, viewBounds()).filter(fresh);
       const city = dbCityAt(c.lat, c.lng);
       // Старый городской файл дублирует новые региональные файлы. Не грузим оба набора сразу.
       if (city && fresh(city) && !dbCovers(Math.floor(c.lat / CELL), Math.floor(c.lng / CELL))
@@ -329,7 +338,7 @@ async function loadView() {
         }
       }
     }
-    if (map.getZoom() < MIN_LOAD_ZOOM) { setStatus(visibleInView().length ? '' : 'Приблизьте карту, чтобы загрузить заведения'); return; }
+    if (viewZoom() < MIN_LOAD_ZOOM) { setStatus(visibleInView().length ? '' : 'Приблизьте карту, чтобы загрузить заведения'); return; }
     setStatus(visibleInView().length || dbComplete ? '' : 'База этого района ещё пополняется.');
   } catch {
     setStatus('Не удалось загрузить данные. Проверьте интернет и подвигайте карту.');
@@ -344,21 +353,45 @@ async function loadView() {
 }
 
 /* ---------- карта ---------- */
-if (typeof maplibregl.supported === 'function' && !maplibregl.supported()) {
-  document.getElementById('map').innerHTML = '<div class="empty">Ваш браузер не поддерживает 3D-карту (WebGL). Обновите браузер или откройте Точку в Chrome.</div>';
-}
 const saved = store.get(VIEW_KEY, null);
 const mobileMap = matchMedia('(max-width: 760px)').matches;
-const map = new maplibregl.Map({
-  container: 'map',
-  style: DARK ? STYLE_DARK : STYLE_LIGHT,
-  center: saved ? [saved.lng, saved.lat] : [37.6173, 55.7558],
-  zoom: mobileMap ? Math.min(saved?.zoom ?? 11.5, 13) : saved ? saved.zoom : 14,
-  pitch: mobileMap ? 0 : saved ? saved.pitch : 52,
-  bearing: mobileMap ? 0 : saved ? saved.bearing : -14,
-  maxPitch: 65,
-  attributionControl: { compact: true }
-});
+let startupCenter = saved ? { lat: saved.lat, lng: saved.lng } : { lat: 55.7558, lng: 37.6173 };
+let map = null, mapPromise = null;
+const mapHandlers = [];
+function onMap(...args) { mapHandlers.push(args); if (map) map.on(...args); }
+function startMap() {
+  if (mapPromise) return mapPromise;
+  const loadingBox = $('#mapLoading');
+  loadingBox.hidden = false;
+  mapPromise = new Promise((resolve, reject) => {
+    if (!document.querySelector('link[data-maplibre]')) {
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css'; css.dataset.maplibre = '1'; document.head.append(css);
+    }
+    if (window.maplibregl) { resolve(); return; }
+    const script = document.createElement('script'); script.src = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+    script.onload = resolve; script.onerror = () => reject(new Error('Не удалось загрузить карту')); document.head.append(script);
+  }).then(() => {
+    if (typeof maplibregl.supported === 'function' && !maplibregl.supported()) throw new Error('Браузер не поддерживает WebGL');
+    map = new maplibregl.Map({
+      container: 'map', style: DARK ? STYLE_DARK : STYLE_LIGHT,
+      center: [startupCenter.lng, startupCenter.lat],
+      zoom: mobileMap ? Math.min(saved?.zoom ?? 13, 13) : saved ? saved.zoom : 14,
+      pitch: mobileMap ? 0 : saved ? saved.pitch : 52,
+      bearing: mobileMap ? 0 : saved ? saved.bearing : -14,
+      maxPitch: 65, attributionControl: { compact: true }
+    });
+    for (const args of mapHandlers) map.on(...args);
+    syncTilt();
+    setTimeout(() => { if (!mapLoaded && map) useRasterFallback(); }, 12000);
+    setTimeout(() => { if (!mapLoaded && map) { mapFailure = true; updateMapLoading(); } }, 14000);
+    return map;
+  }).catch(error => {
+    mapPromise = null; mapFailure = true; updateMapLoading();
+    $('#mapLoadingText').textContent = `${error.message}. Список заведений доступен во вкладке «Список».`;
+    throw error;
+  });
+  return mapPromise;
+}
 let styleLoaded = false, mapLoaded = false, usingRaster = false, mapErrorCount = 0, rasterErrorCount = 0;
 let rasterCredit;
 function useRasterFallback() {
@@ -396,7 +429,7 @@ $('#retry3d').onclick = () => {
   map.easeTo({ pitch: 52, zoom: Math.max(map.getZoom(), 15), duration: REDUCE ? 0 : 600 });
   syncTilt();
 };
-map.on('error', e => {
+onMap('error', e => {
   console.warn(e && e.error);
   // Случайная ошибка шрифта или одного тайла не должна отключать 3D.
   if (!usingRaster && e.sourceId === 'openmaptiles' && ++mapErrorCount >= 8) { useRasterFallback(); return; }
@@ -467,15 +500,10 @@ function bounceSelected() {
 }
 
 const PIN_LAYERS = ['clusters', 'points', 'selected'];
-function setupLayers() {
-  styleLoaded = true;
-  for (const [k, v] of Object.entries(CATS)) {
-    if (!map.hasImage('pin-' + k)) map.addImage('pin-' + k, pinImage(v.color, false, k), { pixelRatio: 2 });
-    if (!map.hasImage('pinb-' + k)) map.addImage('pinb-' + k, pinImage(v.color, true, k), { pixelRatio: 2 });
-  }
+function ensureBuildings() {
+  if (!map || usingRaster || !map.getStyle()?.layers) return;
   const layers = map.getStyle().layers || [];
   const firstSymbol = (layers.find(l => l.type === 'symbol') || {}).id;
-  // 3D-дома: если в стиле их нет, добавляем свои
   if (!layers.some(l => l.type === 'fill-extrusion') && map.getSource('openmaptiles')) {
     try {
       map.addLayer({
@@ -489,6 +517,14 @@ function setupLayers() {
       }, firstSymbol);
     } catch (e) { console.warn(e); }
   }
+}
+function setupLayers() {
+  styleLoaded = true;
+  for (const [k, v] of Object.entries(CATS)) {
+    if (!map.hasImage('pin-' + k)) map.addImage('pin-' + k, pinImage(v.color, false, k), { pixelRatio: 2 });
+    if (!map.hasImage('pinb-' + k)) map.addImage('pinb-' + k, pinImage(v.color, true, k), { pixelRatio: 2 });
+  }
+  if (!mobileMap || map.getPitch() > 5) ensureBuildings();
   if (!map.getSource('places')) {
     map.addSource('places', { type: 'geojson', data: geo([]), cluster: true, clusterRadius: 46, clusterMaxZoom: 15 });
   }
@@ -523,7 +559,7 @@ function setupLayers() {
   }
   pushData();
 }
-map.on('style.load', setupLayers);
+onMap('style.load', setupLayers);
 function setTheme(mode) {
   document.documentElement.dataset.palette=mode==='navy'?'navy':'';
   themeMode = mode;
@@ -537,7 +573,7 @@ function restyleMap() {
   const d = computeDark();
   if (d === DARK) return;
   DARK = d; styleLoaded = false; mapErrorCount = 0;
-  if (usingRaster) return;
+  if (usingRaster || !map) return;
   map.setStyle(DARK ? STYLE_DARK : STYLE_LIGHT, { diff: false });   // слои меток добавятся заново в style.load
 }
 { const onSys = () => { if (themeMode === 'auto') restyleMap(); };   // старые Safari знают только addListener
@@ -553,11 +589,8 @@ function bootMapView() {
   mapBooted = true;
   loadView(); updateCity(); drawList(); measureDrawer(); setSnap(snap, false); movePill(); resizeMapViewport();
 }
-map.on('load', () => { mapLoaded = true; if (rasterErrorCount < 3) mapFailure = false; bootMapView(); updateMapLoading(); if (usingRaster) setStatus(''); });
-// Список должен работать, даже когда картографический сервер долго не отвечает.
-setTimeout(bootMapView, 1200);
-setTimeout(() => { if (!mapLoaded) useRasterFallback(); }, 12000);
-setTimeout(() => { if (!mapLoaded) { mapFailure = true; updateMapLoading(); } }, 14000);
+onMap('load', () => { mapLoaded = true; if (rasterErrorCount < 3) mapFailure = false; bootMapView(); updateMapLoading(); if (usingRaster) setStatus(''); });
+// Загрузка списка не зависит от ответа картографического сервера.
 addEventListener('pageshow', resizeMapViewport);
 addEventListener('orientationchange', resizeMapViewport);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) resizeMapViewport(); });
@@ -567,7 +600,7 @@ const geo = list => ({
   features: list.map(p => ({ type: 'Feature', properties: { id: p.id, cat: p.cat, name: p.name }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } }))
 });
 function pushData() {
-  const s = map.getSource('places'); if (!s) return;
+  const s = map?.getSource('places'); if (!s) return;
   const b = map.getBounds(), latPad = (b.getNorth() - b.getSouth()) / 2, lonPad = (b.getEast() - b.getWest()) / 2;
   // В MapLibre передаём метки рядом с экраном, а не десятки тысяч точек всего региона.
   s.setData(geo(visible.filter(p => p.lat >= b.getSouth() - latPad && p.lat <= b.getNorth() + latPad
@@ -575,66 +608,71 @@ function pushData() {
 }
 let bouncedId = '';
 function markSelected() {
-  if (!map.getLayer('selected')) return;
+  if (!map?.getLayer('selected')) return;
   map.setFilter('selected', ['==', ['get', 'id'], sel || '']);
   if (sel && sel !== bouncedId) { bouncedId = sel; bounceSelected(); }   // прыжок — только при выборе нового места
   if (!sel) bouncedId = '';
 }
 
-map.on('click', 'clusters', e => {
+onMap('click', 'clusters', e => {
   if (addMode) return;
   const f = e.features[0];
   map.getSource('places').getClusterExpansionZoom(f.properties.cluster_id)
     .then(z => map.easeTo({ center: f.geometry.coordinates, zoom: z + 0.3 }))
     .catch(() => map.easeTo({ center: f.geometry.coordinates, zoom: map.getZoom() + 2 }));
 });
-map.on('click', 'points', e => { if (!addMode) select(e.features[0].properties.id); });
-map.on('click', e => {
+onMap('click', 'points', e => { if (!addMode) select(e.features[0].properties.id); });
+onMap('click', e => {
   if (addMode) { openAddForm(e.lngLat); return; }
   const hit = map.queryRenderedFeatures(e.point, { layers: PIN_LAYERS.filter(l => map.getLayer(l)) });
   if (!hit.length) closeCard();
 });
 for (const l of PIN_LAYERS) {
-  map.on('mouseenter', l, () => { map.getCanvas().style.cursor = 'pointer'; });
-  map.on('mouseleave', l, () => { map.getCanvas().style.cursor = ''; });
+  onMap('mouseenter', l, () => { map.getCanvas().style.cursor = 'pointer'; });
+  onMap('mouseleave', l, () => { map.getCanvas().style.cursor = ''; });
 }
 
 let mt;
-map.on('moveend', () => {
+onMap('moveend', () => {
   clearTimeout(mt);
   mt = setTimeout(() => {
-    const c = map.getCenter();
+    const c = map.getCenter(); startupCenter = { lat: c.lat, lng: c.lng };
     store.set(VIEW_KEY, { lng: c.lng, lat: c.lat, zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() });
     loadView(); pushData(); drawList(); updateCity(); syncTilt();
   }, 350);
 });
 
-$('#zin').onclick = () => map.zoomIn();
-$('#zout').onclick = () => map.zoomOut();
-function syncTilt() { const on = !usingRaster && map.getPitch() > 5 && map.getZoom() >= 14; $('#tilt').textContent = on ? '2D' : '3D'; $('#tilt').setAttribute('aria-pressed', on); const s3 = document.getElementById('sw3d'); if (s3) s3.setAttribute('aria-checked', on); }
+$('#zin').onclick = () => map?.zoomIn();
+$('#zout').onclick = () => map?.zoomOut();
+function syncTilt() { const on = !!map && !usingRaster && map.getPitch() > 5 && map.getZoom() >= 14; $('#tilt').textContent = on ? '2D' : '3D'; $('#tilt').setAttribute('aria-pressed', on); const s3 = document.getElementById('sw3d'); if (s3) s3.setAttribute('aria-checked', on); }
 $('#tilt').onclick = () => {
+  if (!map) return;
   if (usingRaster) { $('#retry3d').click(); return; }
   const flat = map.getPitch() > 5 && map.getZoom() >= 14;
+  if (!flat) ensureBuildings();
   map.easeTo({ pitch: flat ? 0 : 55, bearing: flat ? 0 : -14, zoom: flat ? map.getZoom() : Math.max(map.getZoom(), 15), duration: REDUCE ? 0 : 900 });
 };
 $('#loc').onclick = () => {
   if (!navigator.geolocation) return toast('Геолокация недоступна');
   navigator.geolocation.getCurrentPosition(
-    pos => map.flyTo({ center: [pos.coords.longitude, pos.coords.latitude], zoom: 15.5, essential: true }),
+    pos => { startupCenter = { lat: pos.coords.latitude, lng: pos.coords.longitude }; if (map) map.flyTo({ center: [startupCenter.lng, startupCenter.lat], zoom: 15.5, essential: true }); else { updateCity(); loadView(); } },
     () => toast('Не удалось определить местоположение'), { enableHighAccuracy: true, timeout: 10000 });
 };
 syncTilt();
 
 /* ---------- город ---------- */
 function updateCity() {
-  const c = map.getCenter();
+  const c = viewCenter();
   let best = null, bd = Infinity;
   for (const [n, la, lo] of CITIES) { const d = distM([c.lat, c.lng], [la, lo]); if (d < bd) { bd = d; best = n; } }
-  $('#cityName').textContent = bd < 45000 ? best : (map.getZoom() < 6 ? 'Россия' : 'Карта');
+  const label = bd < 45000 ? best : (viewZoom() < 6 ? 'Россия' : 'Карта');
+  $('#cityName').textContent = label; $('#listCity').textContent = label;
 }
 function flyToCity(lat, lon, zoom = 13.6) {
   closeSheet(); closeCard();
-  map.flyTo({ center: [lon, lat], zoom, pitch: map.getPitch() > 5 ? 52 : 0, essential: true, duration: REDUCE ? 0 : 2200 });
+  startupCenter = { lat, lng: lon };
+  if (map) map.flyTo({ center: [lon, lat], zoom, pitch: map.getPitch() > 5 ? 52 : 0, essential: true, duration: REDUCE ? 0 : 2200 });
+  else { updateCity(); loadView(); }
 }
 $('#clist').innerHTML = CITIES.map(([n], i) => `<button type="button" data-i="${i}">${esc(n)}</button>`).join('');
 $('#clist').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { const [, la, lo] = CITIES[+b.dataset.i]; flyToCity(la, lo); } };
@@ -662,7 +700,7 @@ async function geocode(q) {
     const index = await loadGlobalIndex();
     if (my !== gq) return;
     cityMatches = TochkaGlobalSearch.suggestCities(index, q, 8);
-    const center = map.getCenter();
+    const center = viewCenter();
     cityPlaceMatches = q.length >= 3 ? TochkaGlobalSearch.suggestPlaces(index, q, CATS,
       TochkaSearch.score, { lat: center.lat, lon: center.lng }, 6) : [];
     $('#cres').innerHTML = cityMatches.map((x, i) =>
@@ -682,6 +720,7 @@ async function openGlobalPlace(p) {
   document.querySelector('.favchip')?.setAttribute('aria-pressed', 'false');
   applyFilter();
   go('v-map');
+  await startMap();
   const file = [...dbRegions, ...dbIndex].find(x => x.slug === p.slug);
   if (file) await loadDb(file);
   if (!places.has(p.id)) { flyToCity(p.lat, p.lon, 16.5); return toast('Карточка пока недоступна. Проверьте этот район позже.'); }
@@ -749,10 +788,11 @@ let mine = store.get(MINE_KEY, {});
 for (const p of Object.values(mine)) places.set(p.id, p);
 let addMode = false, pickAt = null, editId = null, pickCity = '';
 function startAdd() {
+  if (!map) return toast('Карта ещё загружается. Подождите немного.');
   addMode = true; closeCard(); $('#pick').hidden = false; $('#addp').setAttribute('aria-pressed', 'true');
   map.getCanvas().style.cursor = 'crosshair'; go('v-map'); setSnap(0);
 }
-function stopAdd() { addMode = false; $('#pick').hidden = true; $('#addp').setAttribute('aria-pressed', 'false'); map.getCanvas().style.cursor = ''; }
+function stopAdd() { addMode = false; $('#pick').hidden = true; $('#addp').setAttribute('aria-pressed', 'false'); if (map) map.getCanvas().style.cursor = ''; }
 $('#addp').onclick = () => addMode ? stopAdd() : startAdd();
 $('#pickx').onclick = stopAdd;
 $('#aCat').innerHTML = Object.entries(CATS).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join('');
@@ -1395,7 +1435,7 @@ async function showGlobalResults() {
     const index = await loadGlobalIndex();
     if (my !== globalSequence || q !== $('#q').value.trim()) return;
     globalCityMatches = TochkaGlobalSearch.suggestCities(index, q, 4);
-    const center = map.getCenter();
+    const center = viewCenter();
     globalPlaceMatches = q.length >= 3 ? TochkaGlobalSearch.suggestPlaces(index, q, CATS,
       TochkaSearch.score, { lat: center.lat, lon: center.lng }, 10) : [];
     const cityHtml = globalCityMatches.map((x, i) => `<button type="button" data-global-city="${i}">${esc(x.name)}<small>${esc(x.region || 'Город')}</small></button>`).join('');
@@ -1463,7 +1503,7 @@ if (inApp) { $('#railDl').hidden = true; $('#pDl').hidden = true; }
 
 /* ---------- список ---------- */
 function visibleInView() {
-  let b; try { b = map.getBounds(); } catch { return []; }
+  let b; try { b = viewBounds(); } catch { return []; }
   return visible.filter(p => b.contains([p.lon, p.lat]));
 }
 let sortMode = store.get('tochka-sort', 'near');
@@ -1479,19 +1519,21 @@ function itemHtml({ p, d }) {
   </button>`;
 }
 function bindItems(root) {
-  root.querySelectorAll('.item').forEach(b => b.onclick = () => { go('v-map'); select(b.dataset.id, true); });
+  root.querySelectorAll('.item').forEach(b => b.onclick = () => {
+    const id = b.dataset.id; go('v-map'); startMap().then(() => select(id, true)).catch(() => {});
+  });
 }
 function emptyText() {
   return favOnly ? 'В избранном пока ничего нет. Откройте заведение и нажмите ☆ рядом с названием.'
-    : map.getZoom() < MIN_LOAD_ZOOM ? 'Приблизьте карту или выберите город, чтобы загрузить заведения.'
-    : 'Здесь ничего не нашлось. Сдвиньте карту или измените поиск.';
+    : viewZoom() < MIN_LOAD_ZOOM ? 'Приблизьте карту или выберите город, чтобы загрузить заведения.'
+    : 'Здесь ничего не нашлось. Выберите другой город или измените поиск.';
 }
 // пока заведения грузятся — серые «заготовки» строк вместо пустоты
 const skeleton = n => Array.from({ length: n }, () => '<div class="item skel" aria-hidden="true"><span class="ic"></span><span><i></i><i></i><i></i></span></div>').join('');
 // пустой список — со знаком Точки, а не просто текстом
 const emptyHtml = text => `<div class="empty"><svg class="empty-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.13 9.51A8.5 8.5 0 1 1 14.49 3.87"/><circle cx="18" cy="6" r="2.6"/></svg>${text}</div>`;
 function drawList() {
-  const c = map.getCenter(), cc = [c.lat, c.lng];
+  const c = viewCenter(), cc = [c.lat, c.lng];
   const src = favOnly ? visible : visibleInView();
   if (sortMode === 'lead' && !isPro()) sortMode = 'near';
   const rows = src.map(p => ({ p, d: distM(cc, [p.lat, p.lon]), s: lead(p).score }))
@@ -1499,7 +1541,7 @@ function drawList() {
   const countText = src.length > rows.length ? `Показаны ${rows.length} из ${src.length.toLocaleString('ru-RU')}` : `${rows.length}`;
   if (current === 'v-list') {
     const L = $('#list');
-    L.innerHTML = `<div class="list-head"><div><b>${favOnly ? 'Избранное' : 'На карте'}: ${countText}</b><div class="small">${loading ? 'База района ещё загружается · ' : ''}загружено ${places.size.toLocaleString('ru-RU')}</div></div>
+    L.innerHTML = `<div class="list-head"><div><b>${favOnly ? 'Избранное' : 'Рядом'}: ${countText}</b><div class="small">${loading ? 'База района ещё загружается · ' : ''}загружено ${places.size.toLocaleString('ru-RU')}</div></div>
       <div class="seg" role="group" aria-label="Сортировка">
         <button type="button" data-sort="near" aria-pressed="${sortMode === 'near'}">Ближе</button>
         <button type="button" data-sort="lead" aria-pressed="${sortMode === 'lead'}" title="Сначала те, кому больше всего нужен сайт">Лучшие клиенты</button>
@@ -1561,7 +1603,7 @@ function setSnap(i, anim = true) {
 }
 
 /* ---------- вкладки ---------- */
-let current = 'v-map';
+let current = 'v-list';
 function movePill() {
   const t = document.querySelector('.tab[aria-selected="true"]'), pill = $('#tabpill');
   if (!t) return;
@@ -1581,12 +1623,15 @@ function go(v) {
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.v === v));
   document.querySelectorAll('.view').forEach(el => el.classList.toggle('off', el.id !== v));
   movePill();
-  if (v === 'v-map') requestAnimationFrame(() => map.resize());
-  if (v === 'v-list') { drawList(); $('#list').scrollTop = 0; }
+  if (v === 'v-map') startMap().then(() => requestAnimationFrame(() => map.resize())).catch(() => {});
+  if (v === 'v-list') { $('#listQ').value = $('#q').value; drawList(); $('#list').scrollTop = 0; }
   if (v === 'v-crm') renderCrm();
   if (v === 'v-prof') renderProfile();
 }
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => go(t.dataset.v));
+$('#listCity').onclick = openSheet;
+$('#listMap').onclick = () => go('v-map');
+$('#listQ').oninput = e => { $('#q').value = e.target.value; clearTimeout(ft); ft = setTimeout(applyFilter, 150); };
 addEventListener('resize', () => { measureDrawer(); setSnap(snap, false); movePill(); });
 
 /* ---------- карточка ---------- */
@@ -1791,9 +1836,10 @@ function drawNotes() {
   });
   if (current === 'v-crm') renderCrm(); else renderTodoBadge();
   if (typeof workspaceSync === 'function') workspaceSync();
-  $('#nl').querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
+  $('#nl').querySelectorAll('[data-go]').forEach(b => b.onclick = async () => {
     const n = notes.find(x => x.d === +b.dataset.go); if (!n) return;
     go('v-map');
+    try { await startMap(); } catch { return; }
     if (n.pid && !places.has(n.pid) && n.place) places.set(n.pid, n.place);
     if (n.pid && places.has(n.pid)) select(n.pid, true);
     else map.flyTo({ center: [n.lon, n.lat], zoom: 16.5, essential: true });
@@ -2076,13 +2122,13 @@ function renderProfile() {
   else $('#pAccSub').textContent = session ? session.user.email : 'Вход не выполнен';
   $('#pAdm').hidden = privateModeOn() || !adminVerified;
   document.querySelectorAll('#theme [data-t]').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === themeMode));
-  $('#sw3d').setAttribute('aria-checked', map.getPitch() > 5);
+  $('#sw3d').setAttribute('aria-checked', !!map && map.getPitch() > 5);
   $('#swRem').setAttribute('aria-checked', store.get(REM_KEY, true));
   $('#pTplSub').textContent = `${tpls.length} ${plural(tpls.length, ['шаблон', 'шаблона', 'шаблонов'])}${sign.trim() ? ' · подпись задана' : ' · без подписи'}`;
   $('#pStats').textContent = `Заметок: ${notes.length} · Избранное: ${Object.keys(favs).length} · Свои места: ${Object.keys(mine).length} · Загружено заведений: ${places.size.toLocaleString('ru-RU')}`;
 }
 document.querySelectorAll('#theme [data-t]').forEach(b => b.onclick = () => setTheme(b.dataset.t));
-$('#sw3d').onclick = () => { $('#tilt').click(); setTimeout(renderProfile, 950); $('#sw3d').setAttribute('aria-checked', !(map.getPitch() > 5)); };
+$('#sw3d').onclick = () => { go('v-map'); startMap().then(() => { $('#tilt').click(); setTimeout(renderProfile, 950); }).catch(() => {}); };
 $('#swRem').onclick = () => { const on = !store.get(REM_KEY, true); store.set(REM_KEY, on); $('#swRem').setAttribute('aria-checked', on); toast(on ? 'Напоминания включены' : 'Напоминания выключены'); };
 $('#pTpl').onclick = () => { if (needPro('tpl')) return; msgPlace = null; $('#msTitle').textContent = 'Мои шаблоны и подпись'; $('#msSend').hidden = true; $('#msTpl').hidden = false; drawTplEditor(); $('#ms').hidden = false; };
 $('#pExport').onclick = () => $('#export').click();
@@ -2211,8 +2257,11 @@ if (!store.get(HELLO_KEY, 0) && !session) $('#hello').hidden = false;
 /* ---------- старт ---------- */
 document.querySelectorAll('#theme [data-t]').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === themeMode));
 measureDrawer(); setSnap(0, false); movePill();
+updateCity();
+if (!mobileMap) go('v-map');
 try { document.fonts.ready.then(movePill); } catch { /* старый браузер */ }
 drawNotes();
 { const due = notes.filter(isDue).length; if (due && store.get(REM_KEY, true)) setTimeout(() => toast(`Пора написать: ${due}. Откройте «Клиенты»`, 3200), 1500); }
 visible = [...places.values()];
+if (mobileMap && !firstRunPending()) loadView();
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

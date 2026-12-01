@@ -22,10 +22,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>try { const t = localStorage.getItem('tochka-theme'); if (t !== 'auto') document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light'); } catch { document.documentElement.setAttribute('data-theme', 'light'); }</script>
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261201-map1">
+<link rel="stylesheet" href="style.css?v=20261201-mobile1">
   <link rel="stylesheet" href="workspace.css?v=20261123-type1">
 <link rel="stylesheet" href="buttons.css?v=1">
 <link rel="stylesheet" href="design-refresh.css?v=1">
@@ -39,9 +38,9 @@
   <nav class="tabbar" id="tabbar" role="tablist" aria-label="Разделы">
     <span class="tabpill" id="tabpill"></span>
     <div class="rail-brand"><span class="logo wordmark" role="img" aria-label="Точка">Т<span class="brand-o-letter">о</span>чка</span><span class="pro-mark sm"><svg class="diamond" viewBox="0 0 120 110" aria-hidden="true"><use href="#tochka-diamond"/></svg>PRO</span></div>
-    <button class="tab" role="tab" aria-selected="true" data-v="v-map" type="button">
+    <button class="tab" role="tab" aria-selected="false" data-v="v-map" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5L9 4z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Карта</button>
-    <button class="tab" role="tab" aria-selected="false" data-v="v-list" type="button">
+    <button class="tab" role="tab" aria-selected="true" data-v="v-list" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Список</button>
     <button class="tab" role="tab" aria-selected="false" data-v="v-crm" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Клиенты<span class="badge" id="due" hidden>0</span></button>
@@ -52,7 +51,7 @@
   </nav>
 
   <!-- КАРТА -->
-  <section class="view" id="v-map" aria-label="Карта">
+  <section class="view off" id="v-map" aria-label="Карта">
     <div id="map"></div>
     <div class="map-loading" id="mapLoading" role="status" aria-live="polite">
       <div class="map-loading-card">
@@ -102,8 +101,9 @@
   </section>
 
   <!-- СПИСОК -->
-  <section class="view off" id="v-list" aria-label="Список">
-    <div class="list" id="list"></div>
+  <section class="view" id="v-list" aria-label="Список">
+    <div class="list-start-tools"><button type="button" id="listCity" class="city">Москва</button><input id="listQ" type="search" placeholder="Название, категория или улица…" aria-label="Поиск заведений"><button type="button" id="listMap" class="btn">Карта</button></div>
+    <div class="list" id="list"><div class="list-head"><b>Загружаем заведения…</b></div><div class="item skel" aria-hidden="true"><span class="ic"></span><span><i></i><i></i><i></i></span></div><div class="item skel" aria-hidden="true"><span class="ic"></span><span><i></i><i></i><i></i></span></div><div class="item skel" aria-hidden="true"><span class="ic"></span><span><i></i><i></i><i></i></span></div></div>
   </section>
 
   <!-- КЛИЕНТЫ -->
@@ -334,11 +334,10 @@
 
 <div class="toast" id="toast"></div><section class="workspace-showcase" id="workspaceShowcasePage" hidden aria-label="Точка на устройствах"><div class="showcase-toolbar"><button class="btn" type="button" id="workspaceShowcaseClose">← Вернуться в кабинет</button><span class="small">Интерактивный макет · вымышленные данные</span></div><iframe id="workspaceShowcaseFrame" title="Точка на телефоне и компьютере" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe></section>
 
-<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="search.js?v=20261129-search1"></script>
 <script src="global-search.js?v=20261129-search1"></script>
 <script src="site-info.js?v=20261201-search1"></script>
-<script src="app.js?v=20261201-search1"></script>
+<script src="app.js?v=20261201-mobile1"></script>
 <script src="workspace.js"></script>
 <script src="buttons.js?v=1"></script>
 <script src="push.js?v=20261127-guide"></script>

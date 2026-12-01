@@ -242,6 +242,12 @@ select.mini{height:28px;padding:0 6px;color:var(--fg);cursor:pointer;background:
 .mine-tag{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:999px;padding:1px 7px}
 
 /* ---------- список ---------- */
+.list-start-tools{display:flex;gap:8px;align-items:center;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.list-start-tools .city{max-width:32%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.list-start-tools input{flex:1;min-width:0;height:46px;padding:0 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--fg);font:inherit}
+.list-start-tools .btn{height:46px;padding:0 12px}
+@media(max-width:420px){.list-start-tools{flex-wrap:wrap}.list-start-tools input{order:2;flex-basis:100%}.list-start-tools .city{max-width:calc(100% - 96px)}.list-start-tools .btn{margin-left:auto}}
+@media(min-width:761px){.list-start-tools{display:none}}
 .list{flex:1;min-height:0;overflow:auto;background:var(--panel);display:flex;flex-direction:column}
 .list-head{position:sticky;top:0;z-index:1;background:var(--panel);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
   padding-top:calc(14px + env(safe-area-inset-top,0px));padding-bottom:12px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
