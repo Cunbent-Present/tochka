@@ -703,7 +703,7 @@ function lead(p) {
   else why.push('есть ссылка на сайт');
   const social = !!(p.tg || p.vk || p.inst || p.email || kind === 'social');
   if (p.phone) { s += 15; why.push('есть телефон'); }
-  if (social) { s += 10; why.push('есть соцсети'); }
+  if (social) { s += 10; why.push('есть способы связи'); }
   if (!p.hours) { s += 10; why.push('не указаны часы работы'); }
   if (!p.addr) { s += 5; why.push('не указан адрес'); }
   if (!p.phone && !social) { s = Math.min(s, 45); why.push('нет контактов — связаться сложно'); }
@@ -1645,7 +1645,8 @@ function select(id, fly, skipMove = false) {
     ${privateMode ? '<div class="acts privacy-actions" aria-label="Действия скрыты"><span class="privacy-action"></span><span class="privacy-action"></span></div>' : `<div class="acts">
       <button class="btn pri" type="button" id="write">${pro ? '' : '🔒 '}Написать</button>
       <button class="btn" type="button" id="tonote">${pro ? '' : '🔒 '}В блокнот</button>
-      ${p.vk || p.inst ? `${!p.vk ? `<a class="btn" href="${esc(socialSearchUrl('vk.com', p))}" target="_blank" rel="noopener">Найти ВК</a>` : ''}${!p.inst ? `<a class="btn" href="${esc(socialSearchUrl('instagram.com', p))}" target="_blank" rel="noopener" title="Для просмотра Instagram в России может понадобиться VPN">Найти Instagram</a>` : ''}` : ''}
+      ${!p.vk ? `<a class="btn" href="${esc(socialSearchUrl('vk.com', p))}" target="_blank" rel="noopener" title="ВК не указан в базе — проверьте найденную страницу вручную">Найти ВК</a>` : ''}
+      ${p.vk && !p.inst ? `<a class="btn" href="${esc(socialSearchUrl('instagram.com', p))}" target="_blank" rel="noopener" title="Для просмотра Instagram в России может понадобиться VPN">Найти Instagram</a>` : ''}
       ${pro && !p.locked ? `<button class="btn" type="button" data-copy="${esc(contactText(p))}">Копировать контакты</button>` : ''}
       <a class="btn" href="https://yandex.ru/maps/?rtext=~${p.lat},${p.lon}" target="_blank" rel="noopener">Маршрут</a>
     </div>`}
