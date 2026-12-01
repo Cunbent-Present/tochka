@@ -1787,8 +1787,6 @@ let notes = store.get(NOTES_KEY, []);
 let notePlace = null;    // заведение, из карточки которого открыли блокнот
 const STATUSES = [['new', 'Новый'], ['sent', 'Написал'], ['reply', 'Ответил'], ['deal', 'Договорились'], ['ignore', 'Проигнорировал'], ['no', 'Отказался']];
 const stName = s => (STATUSES.find(x => x[0] === s) || STATUSES[0])[1];
-const isContacted = n => ['sent', 'reply', 'deal', 'ignore', 'no'].includes(n.s);
-const isAnswered = n => ['reply', 'deal', 'no'].includes(n.s);
 const DAY = 864e5;
 const dayAt = days => { const d = new Date(); d.setHours(10, 0, 0, 0); return d.getTime() + days * DAY; };
 const endOfToday = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d.getTime(); };
@@ -2045,16 +2043,19 @@ const BAR = { new: 'var(--bar-new)', sent: 'var(--bar-sent)', reply: 'var(--bar-
 const noteName = n => (n.place && n.place.name) || (privateModeOn() ? 'Заметка' : (n.t || '').split('\n')[0].slice(0, 60)) || 'Заметка';
 function renderTodoBadge() { /* значок на вкладке обновляет drawNotes */ }
 function renderCrm() {
-  const cnt = k => notes.filter(n => (n.s || 'new') === k).length;
-  const contacted = notes.filter(isContacted).length, answered = notes.filter(isAnswered).length;
+  const stats = TochkaCrmStats.counts(notes);
+  const cnt = k => stats.statuses[k] || 0;
+  const { contacted, answered, deals } = stats;
   $('#successSummary').hidden = !isPro();
-  $('#successSummary').textContent = contacted
-    ? `Ты написал ${contacted} клиентам — ответили ${answered}, договорились ${cnt('deal')}.`
-    : 'Отмечай воронку клиентов — здесь появятся ответы и договорённости.';
+  $('#successSummary').innerHTML = `<span class="success-summary-title">СТАТИСТИКА УСПЕХА</span>` + (contacted
+    ? `<strong>Ты написал ${contacted} ${plural(contacted, ['заведению', 'заведениям', 'заведениям'])}</strong>
+      <div class="success-summary-results"><span>Ответили <b>${answered}</b></span><span>Договорились <b>${deals}</b></span></div>
+      <small>Ответили ${stats.responseRate}% из тех, кому написал · по статусам в блокноте</small>`
+    : '<strong>Первые результаты появятся здесь</strong><small>Отмечай в блокноте статусы «Написал», «Ответил» и «Договорились».</small>');
   const progress = [
-    [contacted, 'Написал', notes.length, 'от всех клиентов'],
+    [contacted, 'Написал', stats.total, 'от всех клиентов'],
     [answered, 'Ответили', contacted, 'от тех, кому написал'],
-    [cnt('deal'), 'Договорились', answered, 'от ответивших']
+    [deals, 'Договорились', answered, 'от ответивших']
   ];
   $('#kpis').innerHTML = progress.map(([value, label, total, detail]) => {
     const percent = total ? Math.round(value / total * 100) : 0;
