@@ -44,7 +44,6 @@ jobs:
 
       - name: Скачать салоны по регионам
         timeout-minutes: 320
-        continue-on-error: true
         env:
           BUDGET_MIN: '270'
           GIT_PUSH: '1'
