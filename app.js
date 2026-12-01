@@ -256,6 +256,7 @@ function siteInfoHtml(p) {
     ${related.map(([label, url]) => `<small>${esc(label)} из OpenStreetMap: <a href="${esc(TochkaSiteInfo.safeUrl(url))}" target="_blank" rel="noopener">${esc(new URL(TochkaSiteInfo.safeUrl(url)).hostname)}</a> · относится к сети, проверьте филиал</small>`).join('')}
     ${info.method ? `<small>Проверяли: ${esc(info.method)}</small>` : ''}
     <small>${date ? `Проверка: ${esc(date)}${info.stale ? ' · данные старше 30 дней' : ''}` : 'Дата проверки неизвестна'}</small>
+    <details class="site-explain"><summary>Почему такой вывод?</summary><p>${esc(info.detail)} ${info.source ? `Источник данных: ${esc(info.source)}.` : 'В исходных данных отдельный сайт не указан.'} ${info.method ? `Дополнительная проверка: ${esc(info.method)}.` : 'Дополнительной проверки по названию пока нет.'} Проверка может пропустить сайт; перед обращением сверьте карточку заведения.</p>${p.osm ? `<a href="${esc(p.osm)}" target="_blank" rel="noopener">Сайт есть? Исправить данные в OpenStreetMap</a>` : ''}</details>
     <a class="site-search" href="${esc(TochkaSiteInfo.searchUrl({ ...p, category: CATS[p.cat]?.name, city: p.city || dbCityAt(p.lat, p.lon)?.name || nearestCity(p.lat, p.lon) }))}" target="_blank" rel="noopener">Найти сайт в Яндексе</a>
     <span class="site-info-links">Проверить карточку: <a href="${esc(directories.yandex)}" target="_blank" rel="noopener">Яндекс Карты</a> · <a href="${esc(directories.gis)}" target="_blank" rel="noopener">2ГИС</a></span>
     </div>`;
@@ -1805,6 +1806,7 @@ function drawNotes() {
       </select></label>
       <span class="small">${new Date(n.d).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></div>
       ${n.r ? `<div class="remline${isDue(n) ? ' due' : ''}">⏰ ${isDue(n) ? 'Пора написать · ' : 'Напомнить '}${fmtDay(n.r)}</div>` : ''}
+      ${n.s === 'deal' && !privateModeOn() ? `<label class="deal-amount">Сумма сделки, ₽ <input type="number" min="1" max="1000000000" step="1" inputmode="numeric" placeholder="Не указана" value="${Number.isSafeInteger(Number(n.dealAmount)) && Number(n.dealAmount) > 0 ? Number(n.dealAmount) : ''}" data-amount="${n.d}"></label>` : ''}
       <p>${privateModeOn() ? privateMask('note') : esc(n.t)}</p>
       <div class="nf">
       <div>${n.lat != null ? `<button class="mini" type="button" data-go="${n.d}">На карте</button>` : ''}${!privateModeOn() && n.mailDraft && n.s === 'new' ? `<button class="mini" type="button" data-draft="${n.d}">Открыть письмо</button>` : ''}</div>
@@ -1831,6 +1833,16 @@ function drawNotes() {
     if (sel.value === '0') { delete n.r; toast('Напоминание убрано'); }
     else { n.r = dayAt(+sel.value); toast('Напомню ' + fmtDay(n.r)); }
     saveNotes(); drawNotes();
+  });
+  $('#nl').querySelectorAll('[data-amount]').forEach(input => input.onchange = () => {
+    const n = notes.find(x => x.d === +input.dataset.amount); if (!n) return;
+    if (!input.value.trim()) delete n.dealAmount;
+    else {
+      const amount = Number(input.value);
+      if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000000) { toast('Укажите целое число от 1 до 1 000 000 000 ₽'); input.value = n.dealAmount || ''; return; }
+      n.dealAmount = amount;
+    }
+    saveNotes(); drawNotes(); toast('Сумма сделки сохранена');
   });
   if (current === 'v-crm') renderCrm(); else renderTodoBadge();
   if (typeof workspaceSync === 'function') workspaceSync();
@@ -1866,11 +1878,11 @@ $('#export').onclick = () => {
   if (privateModeOn()) return privateModeMessage();
   if (needPro('export')) return;
   if (!notes.length) return toast('Блокнот пуст');
-  const head = ['Дата', 'Статус', 'Заведение', 'Категория', 'Телефон', 'Адрес', 'Сайт', 'Потенциал', 'Напомнить', 'Заметка'];
+  const head = ['Дата', 'Статус', 'Заведение', 'Категория', 'Телефон', 'Адрес', 'Сайт', 'Потенциал', 'Напомнить', 'Сумма сделки, ₽', 'Заметка'];
   const rows = notes.map(n => {
     const p = n.place || {};
     return [new Date(n.d).toLocaleString('ru-RU'), stName(n.s), p.name || '', p.cat ? CATS[p.cat].name : '', p.phone || '',
-      [p.city, p.addr].filter(Boolean).join(', '), p.site || '', p.name ? lead(p).score : '', n.r ? fmtDay(n.r) : '', n.t];
+      [p.city, p.addr].filter(Boolean).join(', '), p.site || '', p.name ? lead(p).score : '', n.r ? fmtDay(n.r) : '', n.s === 'deal' ? n.dealAmount || '' : '', n.t];
   });
   // В Android-приложении скачивание файлов не работает — копируем таблицу для вставки
   if (window.Capacitor) {
@@ -2044,6 +2056,7 @@ const noteName = n => (n.place && n.place.name) || (privateModeOn() ? 'Заме�
 function renderTodoBadge() { /* значок на вкладке обновляет drawNotes */ }
 function renderCrm() {
   const stats = TochkaCrmStats.counts(notes);
+  const dealTotals = TochkaCrmStats.dealTotals(notes);
   const cnt = k => stats.statuses[k] || 0;
   const { contacted, answered, deals } = stats;
   $('#successSummary').hidden = !isPro();
@@ -2051,7 +2064,8 @@ function renderCrm() {
     ? `<strong>Ты написал ${contacted} ${plural(contacted, ['заведению', 'заведениям', 'заведениям'])}</strong>
       <div class="success-summary-results"><span>Ответили <b>${answered}</b></span><span>Договорились <b>${deals}</b></span></div>
       <small>Ответили ${stats.responseRate}% из тех, кому написал · по статусам в блокноте</small>`
-    : '<strong>Первые результаты появятся здесь</strong><small>Отмечай в блокноте статусы «Написал», «Ответил» и «Договорились».</small>');
+    : '<strong>Первые результаты появятся здесь</strong><small>Отмечай в блокноте статусы «Написал», «Ответил» и «Договорились».</small>')
+    + (deals ? `<div class="deal-total"><span>Сумма заключённых сделок</span><b>${dealTotals.amount.toLocaleString('ru-RU')} ₽</b><small>${dealTotals.recorded} из ${deals} ${plural(deals, ['договорённости', 'договорённостей', 'договорённостей'])} с указанной суммой. Это сумма договорённостей, не подтверждённых оплат.</small></div>` : '');
   const progress = [
     [contacted, 'Написал', stats.total, 'от всех клиентов'],
     [answered, 'Ответили', contacted, 'от тех, кому написал'],
@@ -2069,17 +2083,18 @@ function renderCrm() {
   if (!isPro() && !sec.querySelector('.lockcta')) {
     sec.insertAdjacentHTML('beforeend', `<div class="lockcta"><b>Воронка и статистика — в Pro</b><span>Сколько вам ответили, кто договорился и сколько сообщений за неделю</span><button class="btn pri" type="button" data-pro="stats">Открыть Pro</button></div>`);
   }
-  // кому написать сегодня
-  const due = notes.filter(isDue).sort((a, b) => a.r - b.r);
+  // Следующие действия: просроченные, сегодняшние и будущие напоминания.
+  const due = notes.filter(n => n.r && !['deal', 'ignore', 'no'].includes(n.s)).sort((a, b) => a.r - b.r);
+  const todayEnd = endOfToday();
   $('#todoN').textContent = due.length || '';
   const today0 = new Date(); today0.setHours(0, 0, 0, 0);
   $('#todo').innerHTML = due.length ? due.map(n => `<div class="tcard" data-d="${n.d}">
-      <div><div class="nm">${esc(noteName(n))}</div><div class="sb">${stName(n.s)} · ${n.r < today0.getTime() ? 'просрочено с ' + fmtDay(n.r) : 'сегодня'}</div></div>
+      <div><div class="nm">${esc(noteName(n))}</div><div class="sb">${n.s === 'reply' ? 'Обсудить условия' : n.s === 'sent' ? 'Проверить ответ' : 'Написать'} · ${n.r < today0.getTime() ? 'просрочено с ' + fmtDay(n.r) : n.r <= todayEnd ? 'сегодня' : fmtDay(n.r)}</div></div>
       <div class="ta">${n.place && !privateModeOn() ? '<button class="btn pri" type="button" data-t="write">Написать</button>' : ''}
-      <button class="btn" type="button" data-t="done" title="Отметить, что написали">Написал ✓</button>
+      <button class="btn" type="button" data-t="done">${n.s === 'reply' ? 'Договорились ✓' : n.s === 'sent' ? 'Ответили ✓' : 'Написал ✓'}</button>
       <button class="mini" type="button" data-t="later" title="Напомнить завтра">Завтра</button>
-      <button class="btn decline" type="button" data-t="skip" title="Убрать напоминание, сохранив клиента в блокноте">Не буду писать</button></div></div>`).join('')
-    : `<p class="hint">${notes.length ? 'На сегодня всё. Отличная работа!' : 'Пока пусто. Откройте заведение на карте и нажмите «Написать» — оно появится здесь с напоминанием.'}</p>`;
+      <button class="btn decline" type="button" data-t="skip" title="Убрать напоминание, сохранив клиента в блокноте">Убрать</button></div></div>`).join('')
+    : `<p class="hint">${notes.length ? 'Запланированных действий нет. Выбери дату напоминания в блокноте.' : 'Пока пусто. Открой заведение на карте и нажми «Написать» — оно появится здесь с напоминанием.'}</p>`;
   $('#todo').querySelectorAll('.tcard').forEach(card => card.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
     const n = notes.find(x => x.d === +card.dataset.d); if (!n) return;
     if (b.dataset.t === 'write') { if (privateModeOn()) return privateModeMessage(); const p = n.place; if (p && !needPro()) { if (!places.has(p.id)) places.set(p.id, p); withContacts(places.get(p.id)).then(openMsg, contactsError); } return; }
@@ -2094,9 +2109,9 @@ function renderCrm() {
       });
     }
     if (b.dataset.t === 'done') {
-      n.sentAt = Date.now();
-      if (!n.s || n.s === 'new') n.s = 'sent';
-      if (n.s === 'sent') { n.r = dayAt(3); toast(`«${noteName(n)}»: напомню через 3 дня, если не ответят`); } else delete n.r;
+      if (n.s === 'reply') { n.s = 'deal'; delete n.r; toast(`«${noteName(n)}»: договорённость отмечена`); }
+      else if (n.s === 'sent') { n.s = 'reply'; delete n.r; toast(`«${noteName(n)}»: ответ отмечен`); }
+      else { n.s = 'sent'; n.sentAt = Date.now(); n.r = dayAt(3); toast(`«${noteName(n)}»: напомню через 3 дня, если не ответят`); }
     }
     card.classList.add('done');
     saveNotes();

@@ -19,6 +19,18 @@
       responseRate: contacted ? Math.round(answered / contacted * 100) : 0,
       agreementRate: answered ? Math.round(statuses.deal / answered * 100) : 0 };
   }
-  root.TochkaCrmStats = { counts };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { counts };
+  function dealTotals(notes) {
+    const amounts = new Map();
+    (notes || []).forEach((note, index) => {
+      if (note?.s !== 'deal') return;
+      const amount = Number(note.dealAmount);
+      if (!Number.isSafeInteger(amount) || amount <= 0) return;
+      const key = note.pid ? `place:${note.pid}` : `note:${note.d ?? index}`;
+      // Заметки хранятся от новых к старым; берём последнюю запись о сделке.
+      if (!amounts.has(key)) amounts.set(key, amount);
+    });
+    return { amount: [...amounts.values()].reduce((sum, value) => sum + value, 0), recorded: amounts.size };
+  }
+  root.TochkaCrmStats = { counts, dealTotals };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { counts, dealTotals };
 })(globalThis);
