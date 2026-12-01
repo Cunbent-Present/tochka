@@ -32,6 +32,8 @@ Deno.serve(async req => {
     const [south, west, north, east] = bounds;
     if (south < -90 || north > 90 || west < -180 || east > 180 || south >= north || west >= east ||
         north - south > .17 || east - west > .25) return reply({ error: 'Invalid bounds' }, 400);
+    const access = await hasAccess(req).catch(() => false);
+    if (!access) return reply({ error: 'Subscription required' }, 403);
     const [key, value] = categories[category].split('=');
     const query = `[out:json][timeout:12];nwr["${key}"="${value}"](${bounds.map(n => n.toFixed(3)).join(',')});out center tags;`;
     let data;
@@ -48,7 +50,6 @@ Deno.serve(async req => {
       } catch { /* try the second endpoint */ }
     }
     if (!data) return reply({ error: 'Map search unavailable' }, 503);
-    const access = await hasAccess(req).catch(() => false);
     const elements = (data.elements || []).slice(0, 400).map(el => {
       const tags = { ...el.tags };
       for (const field of ['phone', 'email', 'website:contact', 'contact:phone', 'contact:email', 'contact:vk',
