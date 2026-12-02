@@ -2,7 +2,8 @@
 (function (root) {
   'use strict';
   const booking = /(^|\.)(taplink\.(cc|ws|at|ru)|yclients\.com|dikidi\.(net|ru|app)|linktr\.ee|booksy\.com|sonline\.su|easyweek\.(io|ru)|arnica\.pro|bio\.link|mssg\.me|hipolink\.(me|net))$/i;
-  const directory = /(^|\.)(2gis\.(ru|biz)|clients\.site|business\.site|yandex\.ru|avito\.ru|zoon\.ru|flamp\.ru)$/i;
+  const directory = /(^|\.)(2gis\.(ru|biz)|business\.site|yandex\.ru|avito\.ru|zoon\.ru|flamp\.ru)$/i;
+  const minisite = /(^|\.)clients\.site$/i;
   const social = /(^|\.)(vk\.com|vk\.ru|vkontakte\.ru|instagram\.com|t\.me|telegram\.me|wa\.me|ok\.ru|youtube\.com|tiktok\.com|facebook\.com)$/i;
   function safeUrl(value) {
     const raw = String(value || '').trim();
@@ -16,7 +17,7 @@
     const url = safeUrl(value);
     if (!url) return 'none';
     const host = new URL(url).hostname;
-    return booking.test(host) ? 'booking' : directory.test(host) ? 'directory' : social.test(host) ? 'social' : 'own';
+    return booking.test(host) ? 'booking' : minisite.test(host) ? 'minisite' : directory.test(host) ? 'directory' : social.test(host) ? 'social' : 'own';
   }
   function sameUrl(a, b) { return !!safeUrl(a) && safeUrl(a) === safeUrl(b); }
   function evidence(p) {
@@ -26,8 +27,8 @@
   }
   function kind(p) {
     const t = type(p.site), check = evidence(p);
-    if (check?.status === 'dead' && (t === 'own' || t === 'booking')) return 'none';
-    return t === 'own' ? 'own' : t === 'none' ? 'none' : 'social';
+    if (check?.status === 'dead' && (t === 'own' || t === 'minisite' || t === 'booking')) return 'none';
+    return t === 'own' || t === 'minisite' ? 'own' : t === 'none' ? 'none' : 'social';
   }
   function describe(p, now = Date.now()) {
     const url = safeUrl(p.site), t = type(p.site), check = evidence(p);
@@ -35,14 +36,14 @@
     const date = check?.date || p.chk?.d || '';
     const stamp = Date.parse(date);
     const stale = Number.isFinite(stamp) && now - stamp > 30 * 864e5;
-    const source = found ? (p.chk.how === 'v' ? 'Ссылка из сообщества ВКонтакте' : 'Найден по названию с проверкой совпадения')
+    const source = found ? (p.chk.how === 'v' ? 'Ссылка из сообщества ВКонтакте' : p.chk.how === 'y' ? 'Карточка Яндекс Бизнеса, сверены название, адрес и телефон' : 'Найден по названию с проверкой совпадения')
       : url ? (p.mine ? 'Добавлено вами' : 'Ссылка из OpenStreetMap') : '';
     let label, detail;
     if (check?.status === 'dead') {
       label = 'Ссылка не работает';
       detail = 'При проверке страница была недоступна или домен припаркован. У заведения может быть другой сайт.';
-    } else if (t === 'own') {
-      label = check?.status === 'ok' ? 'Сайт открывался' : 'Сайт указан';
+    } else if (t === 'own' || t === 'minisite') {
+      label = t === 'minisite' ? 'Сайт-визитка' : check?.status === 'ok' ? 'Сайт открывался' : 'Сайт указан';
       detail = check?.status === 'ok' ? 'Доступность подтверждена на дату проверки. Сверьте название и адрес заведения.'
         : check?.status === 'unknown' ? 'Проверить доступность не удалось. Это не означает, что сайт закрыт.' : 'Доступность этой ссылки пока не проверена.';
     } else if (t !== 'none') {

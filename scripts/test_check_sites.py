@@ -10,6 +10,10 @@ import check_sites as check
 
 
 class SiteChecks(unittest.TestCase):
+    def test_yandex_business_minisite_is_a_website(self):
+        self.assertEqual(check.kind_of('https://art-age.clients.site/'), 'own')
+        self.assertEqual(check.kind_of('https://yandex.ru/maps/org/1'), 'social')
+
     def test_matches_non_beauty_businesses(self):
         self.assertTrue(check.page_matches('Зёрна — кофейня в Москве. Меню', 'Зёрна', '', 'моск', {'amenity': 'cafe'}))
         self.assertFalse(check.page_matches('Зёрна — автозапчасти в Москве', 'Зёрна', '', 'моск', {'amenity': 'cafe'}))

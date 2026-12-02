@@ -20,9 +20,15 @@ test('сайт бренда не становится сайтом отдель�
   assert.equal(info.describe(p).label, 'Есть сайт бренда или оператора');
 });
 test('сайт, запись, соцсеть и каталог различаются по хосту', () => {
-  for (const [url, type] of [['example.ru', 'own'], ['https://n123.yclients.com', 'booking'], ['taplink.cc/demo', 'booking'], ['vk.com/demo', 'social'], ['yandex.ru/maps/org/1', 'directory'], ['vk.com.example.ru', 'own']]) {
+  for (const [url, type] of [['example.ru', 'own'], ['https://n123.yclients.com', 'booking'], ['taplink.cc/demo', 'booking'], ['vk.com/demo', 'social'], ['yandex.ru/maps/org/1', 'directory'], ['art-age.clients.site', 'minisite'], ['vk.com.example.ru', 'own']]) {
     assert.equal(info.type(url), type);
   }
+});
+test('сайт-визитка учитывается как сайт, но остаётся отличимым от отдельного домена', () => {
+  const p = { site: 'https://art-age.clients.site/', chk: { s: 'own', url: 'https://art-age.clients.site/', d: '2026-12-02', how: 'y' } };
+  assert.equal(info.kind(p), 'own');
+  assert.equal(info.describe(p).label, 'Сайт-визитка');
+  assert.match(info.describe(p).source, /Яндекс Бизнеса/);
 });
 test('ошибка сети не превращает указанный сайт в отсутствующий', () => {
   const p = { site: 'https://example.ru', siteCheck: { status: 'unknown', date: '2026-11-27', url: 'https://example.ru' } };
