@@ -8,12 +8,14 @@
      на странице есть название заведения или его телефон (чтобы не принять чужой или припаркованный домен).
   2. ВКонтакте — если ссылка на сообщество уже известна и задан секрет VK_SERVICE_KEY: читаем поле «Сайт»
      сообщества (groups.getById, сервисный ключ — без входа в чей-то аккаунт).
+  3. Сайт-визитка Яндекс Бизнеса — пробуем поддомен по полному названию и подтверждаем только
+     полным телефоном или адресом филиала, чтобы не спутать одноимённые заведения.
 Ссылку из ВК на Taplink, YCLIENTS, DIKIDI и т. п. считаем онлайн-записью, а не сайтом.
 
 Результат: data/checks/<регион>.json — {id: [итог, ссылка, дата, как проверяли]}
   итог: "own" — нашли свой сайт, "rec" — онлайн-запись, "none" — сайт не нашли,
         "unknown" — поиск не завершён из-за недоступности источников.
-  как: "d" — домен, "v" — ВКонтакте.
+  как: "d" — домен, "v" — ВКонтакте, "c" — сайт-визитка.
 Точка подмешивает это в карточки и в оценку клиента. Данные © участники OpenStreetMap, лицензия ODbL.
 """
 import json
@@ -102,6 +104,20 @@ def domain_candidates(name):
     return [f"{b}.{tld}" for b in bases[:3] for tld in ("ru", "com")]
 
 
+def minisite_candidates(name, phone, tags=None):
+    """Адреса Яндекс Бизнеса проверяем только при наличии данных для сверки филиала."""
+    tags = tags or {}
+    has_phone = any(len(re.sub(r"\D", "", p)) >= 10 for p in re.split(r"[;,]", phone or ""))
+    has_address = bool(tags.get("addr:street") and tags.get("addr:housenumber"))
+    if not (has_phone or has_address) or not name_words(name):
+        return []
+    words = re.findall(r"[a-zа-яё0-9]+", name.lower().replace("ё", "е"))
+    if not 1 <= len(words) <= 4:
+        return []
+    slug = "-".join(translit(w) for w in words)
+    return [f"{slug}.clients.site"] if 4 <= len(slug) <= 50 and re.fullmatch(r"[a-z0-9-]+", slug) else []
+
+
 BEAUTY = re.compile(r"стрижк|барбер|маникюр|педикюр|ногт|парикмахер|окрашиван|салон|бров|ресниц|массаж|спа\b|тату|"
                     r"космет|запис|barber|haircut|manicure|nail|beauty|salon|lash|brow|massage|tattoo|spa\b", re.I)
 BUSINESS = {
@@ -131,7 +147,7 @@ def town_of(tags, region_town):
     return stem(tags.get("addr:city", "")) or region_town
 
 
-def page_matches(text, name, phone, town, tags=None):
+def page_matches(text, name, phone, town, tags=None, require_identity=False):
     """Совпадение полного телефона или названия, сферы бизнеса и города."""
     t = html.unescape(text).lower().replace("ё", "е")
     phones = {re.sub(r"\D", "", p)[-10:] for p in re.split(r"[;,]", phone or "")}
@@ -141,7 +157,16 @@ def page_matches(text, name, phone, town, tags=None):
         return True
     words = name_words(name)
     has_name = bool(words) and (" ".join(words) in t or "".join(translit(w) for w in words) in re.sub(r"[^a-z0-9]", "", t))
-    return has_name and bool(business_pattern(tags).search(t)) and bool(town) and town in t
+    basic_match = has_name and bool(business_pattern(tags).search(t)) and bool(town) and town in t
+    if require_identity:
+        tags = tags or {}
+        street = (tags.get("addr:street") or "").lower().replace("ё", "е")
+        house = (tags.get("addr:housenumber") or "").lower()
+        if not basic_match or not street or not house:
+            return False
+        # Совпадение номера отдельно от улицы слишком слабое; ищем их рядом.
+        return bool(re.search(re.escape(street) + r".{0,60}?\b" + re.escape(house) + r"\b", t, re.S))
+    return basic_match
 
 
 def fetch_page(url, timeout=8):
@@ -155,7 +180,7 @@ def fetch_page(url, timeout=8):
 
 def check_domain(name, phone, town, tags=None, detailed=False):
     """Сетевые ошибки сохраняем отдельно от завершённого поиска без совпадений."""
-    domains = domain_candidates(name)
+    domains = domain_candidates(name) + minisite_candidates(name, phone, tags)
     completed = 0
     for dom in domains:
         for scheme in ("https", "http"):
@@ -175,8 +200,9 @@ def check_domain(name, phone, town, tags=None, detailed=False):
             except Exception:
                 continue
             completed += 1
-            if text and not PARKED.search(text[:20000]) and kind_of(final) == "own" and page_matches(text, name, phone, town, tags):
-                return {"url": final, "complete": True} if detailed else final
+            minisite = dom.endswith(".clients.site")
+            if text and not PARKED.search(text[:20000]) and kind_of(final) == "own" and page_matches(text, name, phone, town, tags, require_identity=minisite):
+                return {"url": final, "complete": True, "how": "c" if minisite else "d"} if detailed else final
             break   # домен ответил, но это не их сайт — http уже не пробуем
     return {"url": "", "complete": bool(domains) and completed == len(domains)} if detailed else ""
 
@@ -337,6 +363,9 @@ def main():
         tags_by_id = {}
         for pid, _lat, _lon, t in rows:
             tags_by_id[pid] = t
+            name = t.get("name", "")
+            phone = (contacts.get(pid) or ("", ""))[0] or t.get("phone") or t.get("contact:phone") or ""
+            phone = "" if phone == "*" else phone
             site = re.split(r"\s*;\s*", next((t[k] for k in SITE_TAGS if t.get(k)), ""))[0]   # несколько через «;» — первый
             old = checks.get(pid)
             # Проверяем также сайты, ранее найденные роботом, а не только исходные ссылки OSM.
@@ -351,10 +380,11 @@ def main():
                 link_todo.append((pid, site if re.match(r"^https?://", site, re.I) else "https://" + site))
             if site and kind_of(site) == "own" and not (old_dead and known_vk):
                 continue          # рабочий сайт уже указан; мёртвый перепроверим по известному ВК
-            if old and old[2] > stale and not (old_dead and known_vk and old[0] not in ("own", "rec")):
+            # После добавления поиска сайтов-визиток один раз перепроверяем старые отрицательные выводы.
+            new_minisite_check = old and old[0] in ("none", "unknown") and "c" not in (old[3] if len(old) > 3 else "") and bool(minisite_candidates(name, phone, t))
+            if old and old[2] > stale and not new_minisite_check and not (old_dead and known_vk and old[0] not in ("own", "rec")):
                 continue          # проверяли недавно
-            phone = (contacts.get(pid) or ("", ""))[0] or t.get("phone") or t.get("contact:phone") or ""
-            todo.append((pid, t.get("name", ""), "" if phone == "*" else phone, town_of(t, region_town)))
+            todo.append((pid, name, phone, town_of(t, region_town)))
         if not todo and not link_todo:
             continue
         print(f"{slug}: ищу сайт у {len(todo)}, проверяю ссылки у {len(link_todo)}", flush=True)
@@ -410,17 +440,18 @@ def main():
         rest = [x for x in todo if x[0] not in by_vk or by_vk[x[0]][0] != "own"]
         with ThreadPoolExecutor(max_workers=24) as pool:
             results = list(pool.map(lambda x: check_domain(x[1], x[2], x[3], tags_by_id[x[0]], detailed=True), rest))
-        for (pid, name, *_), result in zip(rest, results):
+        for (pid, name, phone, _town), result in zip(rest, results):
             url = result["url"]
             if url:
-                checks[pid] = ["own", url, today, "d"]
+                checks[pid] = ["own", url, today, result.get("how", "d")]
                 links[pid] = ["ok", today, url]
             elif pid in by_vk:
                 checks[pid] = by_vk[pid]
-            elif domain_candidates(name) or pid in names:
+            elif domain_candidates(name) or minisite_candidates(name, phone, tags_by_id[pid]) or pid in names:
                 vk_checked = pid in names and names[pid] in sites
-                complete = (not domain_candidates(name) or result["complete"]) and (pid not in names or vk_checked)
-                method = ("dv" if domain_candidates(name) else "v") if vk_checked else "d"
+                has_domain = bool(domain_candidates(name) or minisite_candidates(name, phone, tags_by_id[pid]))
+                complete = (not has_domain or result["complete"]) and (pid not in names or vk_checked)
+                method = ("d" if domain_candidates(name) else "") + ("v" if vk_checked else "") + ("c" if minisite_candidates(name, phone, tags_by_id[pid]) else "")
                 checks[pid] = ["none" if complete else "unknown", "", today, method]
             # слишком общее название без ВК — проверить нечем, ничего не пишем
         for pid, v in by_vk.items():

@@ -39,6 +39,9 @@ jobs:
           git config user.name "tochka-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+      - name: Проверить правила поиска сайтов
+        run: python -m unittest discover -s scripts -p 'test_check_sites.py'
+
       - name: Проверить сайты
         timeout-minutes: 180
         continue-on-error: true

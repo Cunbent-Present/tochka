@@ -37,6 +37,11 @@ test('вручную подтверждённая страница показы�
   assert.equal(info.describe(p).label, 'Сайт-визитка');
   assert.match(info.describe(p).source, /Сверено вручную/);
 });
+test('сайт-визитка, найденный автоматически, показывает способ сверки', () => {
+  const p = { site: 'https://studio-lime.clients.site/', chk: { s: 'own', url: 'https://studio-lime.clients.site/', d: '2026-12-02', how: 'c' } };
+  assert.equal(info.describe(p).label, 'Сайт-визитка');
+  assert.match(info.describe(p).source, /сверен телефон или адрес/);
+});
 test('ошибка сети не превращает указанный сайт в отсутствующий', () => {
   const p = { site: 'https://example.ru', siteCheck: { status: 'unknown', date: '2026-11-27', url: 'https://example.ru' } };
   assert.equal(info.kind(p), 'own');

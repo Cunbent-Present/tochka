@@ -19,6 +19,50 @@ class SiteChecks(unittest.TestCase):
         self.assertFalse(check.page_matches('Зёрна — автозапчасти в Москве', 'Зёрна', '', 'моск', {'amenity': 'cafe'}))
         self.assertFalse(check.page_matches('Зёрна — кофейня в Самаре', 'Зёрна', '', 'моск', {'amenity': 'cafe'}))
 
+    def test_minisite_candidate_uses_full_name_and_requires_identity(self):
+        self.assertEqual(check.minisite_candidates('Studio.Lime', '+7 931 589 56 50', {'shop': 'beauty'}),
+                         ['studio-lime.clients.site'])
+        self.assertEqual(check.minisite_candidates('Studio.Lime', '', {'shop': 'beauty'}), [])
+        self.assertEqual(check.minisite_candidates('Салон красоты', '+7 931 589 56 50'), [])
+
+    @patch.object(check, 'domain_candidates', return_value=[])
+    @patch.object(check, 'fetch_page', return_value=('https://studio-lime.clients.site/',
+        'Studio.Lime — салон красоты, Санкт-Петербург, Торжковская улица, 6. +7 931 589 56 50'))
+    def test_minisite_confirms_only_matching_branch(self, *_):
+        tags = {'shop': 'beauty'}
+        found = check.check_domain('Studio.Lime', '+7 931 589 56 50', 'санкт', tags, detailed=True)
+        self.assertEqual(found['url'], 'https://studio-lime.clients.site/')
+        self.assertEqual(found['how'], 'c')
+        wrong_branch = check.check_domain('Studio.Lime', '+7 921 962 20 85', 'санкт', tags, detailed=True)
+        self.assertEqual(wrong_branch['url'], '')
+
+    def test_minisite_can_match_a_complete_address_without_phone(self):
+        page = 'Studio Lime — салон красоты. Санкт-Петербург, Торжковская улица, 6.'
+        tags = {'shop': 'beauty', 'addr:street': 'Торжковская улица', 'addr:housenumber': '6'}
+        self.assertTrue(check.page_matches(page, 'Studio.Lime', '', 'санкт', tags, require_identity=True))
+        tags['addr:housenumber'] = '8'
+        self.assertFalse(check.page_matches(page, 'Studio.Lime', '', 'санкт', tags, require_identity=True))
+
+    def test_new_minisite_check_revisits_recent_negative_result_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            out = data / 'checks'
+            out.mkdir()
+            (data / 'index.json').write_text(json.dumps({'regions': [{'slug': 'ru-test', 'name': 'Санкт-Петербург'}]}), encoding='utf-8')
+            (data / 'ru-test.json').write_text(json.dumps([
+                ['n1', 59.98, 30.30, {'name': 'Studio.Lime', 'shop': 'beauty'}]
+            ]), encoding='utf-8')
+            (out / 'ru-test.json').write_text(json.dumps({'n1': ['none', '', '2099-01-01', 'd']}), encoding='utf-8')
+            with patch.multiple(check, DATA=str(data), OUT=str(out), VK_KEY=''), \
+                    patch.object(check, 'vk_links', return_value={'n1': ('+7 931 589 56 50', '')}), \
+                    patch.object(check, 'push'), \
+                    patch.object(check, 'check_domain', return_value={'url': 'https://studio-lime.clients.site/', 'complete': True, 'how': 'c'}) as search:
+                check.main()
+            self.assertEqual(search.call_count, 1)
+            report = json.loads((out / 'ru-test.json').read_text(encoding='utf-8'))
+            self.assertEqual(report['n1'][0], 'own')
+            self.assertEqual(report['n1'][3], 'c')
+
     def test_phone_requires_ten_matching_digits(self):
         self.assertTrue(check.page_matches('Телефон: +7 (900) 123-45-67', 'Зёрна', '8 900 123 45 67', ''))
         self.assertFalse(check.page_matches('Телефон: +7 (999) 123-45-67', 'Зёрна', '+7 900 123 45 67', ''))
