@@ -20,19 +20,43 @@ test('the generated public index omits contacts and deduplicates overlapping fil
     fs.writeFileSync(path.join(dir, 'ru-mow.json'), JSON.stringify([place]));
     fs.writeFileSync(path.join(dir, 'moscow.json'), JSON.stringify([place,
       ['n2', 55.76, 37.62, { name: 'Второй салон', shop: 'hairdresser' }]]));
+    fs.mkdirSync(path.join(dir, 'checks'));
+    fs.writeFileSync(path.join(dir, 'checks', 'ru-mow.json'), JSON.stringify({ n1: ['none', '', '2026-12-01', 'd'] }));
     const result = build(dir);
     const raw = fs.readFileSync(path.join(dir, 'search-index.json'), 'utf8');
     const payload = JSON.parse(raw);
     assert.equal(result.places, 2);
+    assert.equal(payload.version, 2);
     assert.equal(payload.places.filter(p => p[0] === 'n1').length, 1);
+    assert.equal(globalSearch.prepare(payload, { beauty: { name: 'Салон красоты', syn: [] } }).places.find(p => p.id === 'n1').siteStatus, 'Сайт не найден при проверке');
     assert.ok(payload.cities.some(c => c[0] === 'Москва'));
     assert.ok(!raw.includes('secret@example.org'));
     assert.ok(!raw.includes('+7 999'));
     assert.match(JSON.parse(fs.readFileSync(path.join(dir, 'index.json'))).searchVersion, /^[0-9a-f]{16}$/);
   } finally {
     for (const name of files) if (fs.existsSync(path.join(dir, name))) fs.unlinkSync(path.join(dir, name));
+    fs.unlinkSync(path.join(dir, 'checks', 'ru-mow.json'));
+    fs.rmdirSync(path.join(dir, 'checks'));
     fs.rmdirSync(dir);
   }
+});
+
+test('единая выдача различает одноимённые заведения и предлагает адрес', () => {
+  const categories = { beauty: { name: 'Салон красоты', syn: ['салон'] } };
+  const index = globalSearch.prepare({ version: 2,
+    places: [['n1', 'Луна', 55.75, 37.61, 'Москва', 'Тверская улица, 1', 'ru-mow', 'beauty', 7],
+      ['n2', 'Луна', 55.76, 49.12, 'Казань', 'Баумана улица, 2', 'ru-ta', 'beauty', 2]],
+    cities: [['Москва', 55.75, 37.61, '', 100], ['Казань', 55.76, 49.12, '', 80]]
+  }, categories);
+  const places = globalSearch.suggestResults(index, 'Луна', categories, search.score, { lat: 55.75, lon: 37.61 })
+    .filter(result => result.type === 'place').map(result => result.place);
+  assert.equal(places.length, 2);
+  assert.deepEqual(places.map(p => p.city).sort(), ['Казань', 'Москва']);
+  assert.equal(places[0].siteStatus, 'Сайт не найден при проверке');
+  const addressResults = globalSearch.suggestResults(index, 'Баумана', categories, search.score, null);
+  assert.ok(addressResults.some(result => result.type === 'address' && result.address.city === 'Казань'));
+  assert.ok(addressResults.some(result => result.type === 'place' && result.place.id === 'n2'));
+  assert.equal(globalSearch.suggestResults(index, 'Казань', categories, search.score, null)[0].type, 'city');
 });
 
 test('national search finds a place and a city outside the current map area', () => {

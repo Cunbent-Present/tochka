@@ -134,6 +134,11 @@ a:hover > .dl-ico .dl-tray,a:focus-visible > .dl-ico .dl-tray{animation-duration
 .global-results button{width:100%;padding:8px;border:0;border-radius:9px;background:transparent;color:var(--fg);text-align:left;font:inherit;cursor:pointer}
 .global-results button:hover,.global-results button:focus-visible{background:var(--soft)}
 .global-results button small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.global-results .global-result{display:flex;align-items:flex-start;gap:9px;padding:10px 8px;min-width:0}
+.global-type{flex:none;max-width:112px;padding:3px 6px;border-radius:7px;background:var(--soft);color:var(--accent);font-size:11px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.global-result-main{min-width:0;display:block;overflow-wrap:anywhere}
+.global-result-main b{display:block;font-size:14px;line-height:1.3}
+.global-results button .global-site{color:var(--accent);font-weight:600}
 .city{flex:none;height:46px;display:flex;align-items:center;gap:6px;padding:0 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font-weight:600;font-size:14px;max-width:180px;box-shadow:var(--deep)}
 .city svg{width:18px;height:18px;flex:none;color:var(--accent)}
 .city span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -30,6 +30,10 @@ jobs:
         with:
           python-version: '3.12'
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Настроить git
         run: |
           git config user.name "tochka-bot"
@@ -45,10 +49,14 @@ jobs:
           VK_SERVICE_KEY: ${{ secrets.VK_SERVICE_KEY }}             # необязательно: без него только домены
         run: python scripts/check_sites.py
 
+      - name: Обновить статусы в поисковом индексе
+        if: always()
+        run: node scripts/build_search_index.cjs
+
       - name: Сохранить остаток в репозиторий
         if: always()
         run: |
-          git add data/checks
+          git add data/checks data/index.json data/search-index.json
           if git diff --cached --quiet; then
             echo "Изменений нет"
           else

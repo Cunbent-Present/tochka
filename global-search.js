@@ -9,13 +9,19 @@
     const y = c - a;
     return Math.hypot(x, y) * 111.2;
   };
+  const SITE_LABELS = ['Нет данных о сайте', 'Сайт указан', 'Сайт открывался', 'Ссылка не работает',
+    'Страница в соцсети', 'Страница в каталоге', 'Онлайн-запись / мини-страница',
+    'Сайт не найден при проверке', 'Проверка не завершена', 'Есть сайт бренда или оператора'];
 
   function prepare(payload, categories) {
-    if (payload?.version !== 1 || !Array.isArray(payload.places) || !Array.isArray(payload.cities))
+    if (![1, 2].includes(payload?.version) || !Array.isArray(payload.places) || !Array.isArray(payload.cities))
       throw new Error('Неверный формат поискового индекса');
-    const places = payload.places.map(([id, name, lat, lon, city, addr, slug, cat]) => {
+    const places = payload.places.map(([id, name, lat, lon, city, addr, slug, cat, siteCode]) => {
       const category = categories[cat] || categories.beauty;
+      const street = addr.split(',')[0].trim();
       return { id, name, lat, lon, city, addr, slug, cat,
+        street, streetKey: normalize(street), addressKey: normalize([city, addr].join(' ')),
+        siteStatus: payload.version === 2 ? SITE_LABELS[siteCode] || SITE_LABELS[0] : 'Статус сайта уточняется',
         haystack: normalize([name, city, addr, category.name, ...(category.syn || [])].join(' ')) };
     });
     const cities = payload.cities.map(([name, lat, lon, region, count]) => ({
@@ -39,10 +45,16 @@
       if (score > 0) results.push({ place: p, score,
         km: center ? distance(center.lat, center.lon, p.lat, p.lon) : Infinity });
     }
-    // Основной поиск умеет терпеть одну опечатку; широкий проход нужен лишь при малом числе точных совпадений.
-    if (results.length < limit && terms.some(term => term.length >= 5)) {
+    // Широкий поиск с опечаткой дорог на телефоне: запускаем его, лишь когда точных результатов почти нет.
+    if (results.length < 3 && terms.some(term => term.length >= 5)) {
       for (const p of index.places) {
         if (exact.has(p)) continue;
+        if (!terms.every(term => {
+          if (p.haystack.includes(term)) return true;
+          if (term.length < 5) return false;
+          const edge = term.length >= 7 ? 3 : 2;
+          return p.haystack.includes(term.slice(0, edge)) || p.haystack.includes(term.slice(-edge));
+        })) continue;
         const score = scorer(p, categories[p.cat] || categories.beauty, query);
         if (score > 0) results.push({ place: p, score,
           km: center ? distance(center.lat, center.lon, p.lat, p.lon) : Infinity });
@@ -61,6 +73,42 @@
       .slice(0, limit);
   }
 
+  function suggestAddresses(index, query, center, limit = 4) {
+    const q = normalize(query);
+    if (q.length < 3) return [];
+    const withHouse = /\d/.test(q);
+    const found = new Map();
+    for (const p of index.places) {
+      if (!p.addr) continue;
+      const address = withHouse ? p.addr : p.street;
+      const addressKey = withHouse ? p.addressKey : p.streetKey;
+      if (!addressKey.includes(q) && !p.addressKey.includes(q)) continue;
+      const key = addressKey + ':' + (normalize(p.city) || p.slug);
+      const km = center ? distance(center.lat, center.lon, p.lat, p.lon) : Infinity;
+      const old = found.get(key);
+      if (old) { old.count++; if (km < old.km) { old.lat = p.lat; old.lon = p.lon; old.km = km; } }
+      else found.set(key, { address, city: p.city, slug: p.slug, lat: p.lat, lon: p.lon, km, count: 1 });
+    }
+    return [...found.values()].sort((a, b) =>
+      Number(normalize(b.address) === q) - Number(normalize(a.address) === q) ||
+      a.km - b.km || b.count - a.count).slice(0, limit);
+  }
+
+  function suggestResults(index, query, categories, scorer, center, limit = 12) {
+    const q = normalize(query);
+    if (q.length < 2) return [];
+    const cities = suggestCities(index, q, 4).map(city => ({ type: 'city', city,
+      rank: city.key === q ? 1000 : city.key.startsWith(q) ? 650 : 250 }));
+    const places = q.length >= 3 ? suggestPlaces(index, q, categories, scorer, center, limit)
+      .map(place => ({ type: 'place', place,
+        rank: scorer(place, categories[place.cat] || categories.beauty, q) + 100 })) : [];
+    const addresses = suggestAddresses(index, q, center, 4).map(address => ({ type: 'address', address,
+      rank: normalize(address.address) === q ? 500 : normalize(address.address).startsWith(q) ? 330 : 180 }));
+    return [...cities, ...places, ...addresses]
+      .sort((a, b) => b.rank - a.rank)
+      .slice(0, limit);
+  }
+
   function nearestCity(index, lat, lon, maxKm = 20) {
     let found = null, best = maxKm;
     for (const city of index.cities) {
@@ -70,7 +118,7 @@
     return found;
   }
 
-  const api = { prepare, suggestPlaces, suggestCities, nearestCity };
+  const api = { prepare, suggestPlaces, suggestCities, suggestAddresses, suggestResults, nearestCity, SITE_LABELS };
   root.TochkaGlobalSearch = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);

@@ -1424,9 +1424,9 @@ let ft; $('#q').addEventListener('input', () => { clearTimeout(ft); ft = setTime
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyFilter(); $('#q').blur(); } });
 $('#clear').onclick = () => { $('#q').value = ''; applyFilter(); };
 
-let globalTimer, globalSequence = 0, globalCityMatches = [], globalPlaceMatches = [];
+let globalTimer, globalSequence = 0, globalMatches = [];
 const globalBox = $('#globalResults');
-function hideGlobalResults() { globalSequence++; globalBox.hidden = true; globalBox.innerHTML = ''; }
+function hideGlobalResults() { globalSequence++; globalMatches = []; globalBox.hidden = true; globalBox.innerHTML = ''; }
 async function showGlobalResults() {
   const q = $('#q').value.trim(), my = ++globalSequence;
   if (q.length < 2) return hideGlobalResults();
@@ -1435,14 +1435,21 @@ async function showGlobalResults() {
   try {
     const index = await loadGlobalIndex();
     if (my !== globalSequence || q !== $('#q').value.trim()) return;
-    globalCityMatches = TochkaGlobalSearch.suggestCities(index, q, 4);
     const center = viewCenter();
-    globalPlaceMatches = q.length >= 3 ? TochkaGlobalSearch.suggestPlaces(index, q, CATS,
-      TochkaSearch.score, { lat: center.lat, lon: center.lng }, 10) : [];
-    const cityHtml = globalCityMatches.map((x, i) => `<button type="button" data-global-city="${i}">${esc(x.name)}<small>${esc(x.region || 'Город')}</small></button>`).join('');
-    const placeHtml = globalPlaceMatches.map((p, i) => `<button type="button" data-global-place="${i}">${esc(p.name)}<small>${esc([p.city, p.addr].filter(Boolean).join(', '))}</small></button>`).join('');
-    globalBox.innerHTML = `${cityHtml ? '<span class="group">Города</span>' + cityHtml : ''}${placeHtml ? '<span class="group">Заведения по всей базе</span>' + placeHtml : ''}` ||
-      '<span class="group">В собранной базе совпадений нет</span>';
+    globalMatches = TochkaGlobalSearch.suggestResults(index, q, CATS, TochkaSearch.score,
+      { lat: center.lat, lon: center.lng }, 12);
+    globalBox.innerHTML = globalMatches.length ? `<span class="group">Результаты по всей базе · ${globalMatches.length}</span>`
+      + globalMatches.map((result, i) => {
+        if (result.type === 'city') return `<button type="button" class="global-result" data-global-result="${i}"><span class="global-type">Город</span><span class="global-result-main"><b>${esc(result.city.name)}</b><small>${esc(result.city.region || 'Перейти к городу')}</small></span></button>`;
+        if (result.type === 'address') {
+          const a = result.address;
+          const city = a.city || TochkaGlobalSearch.nearestCity(index, a.lat, a.lon, 20)?.name || 'Город не указан';
+          return `<button type="button" class="global-result" data-global-result="${i}"><span class="global-type">Адрес</span><span class="global-result-main"><b>${esc(a.address)}</b><small>${esc(city)} · ${a.count} ${plural(a.count, ['заведение', 'заведения', 'заведений'])} рядом</small></span></button>`;
+        }
+        const p = result.place;
+        const city = p.city || TochkaGlobalSearch.nearestCity(index, p.lat, p.lon, 20)?.name || 'Город не указан';
+        return `<button type="button" class="global-result" data-global-result="${i}"><span class="global-type">${esc(CATS[p.cat]?.name || 'Заведение')}</span><span class="global-result-main"><b>${esc(p.name)}</b><small>${esc([city, p.addr].filter(Boolean).join(' · '))}</small><small class="global-site">${esc(p.siteStatus)}</small></span></button>`;
+      }).join('') : '<span class="group">В собранной базе совпадений нет</span>';
   } catch {
     if (my === globalSequence) globalBox.innerHTML = '<span class="group">Общий поиск пока недоступен. Поиск рядом работает.</span>';
   }
@@ -1454,16 +1461,13 @@ $('#q').addEventListener('input', () => {
 });
 $('#clear').addEventListener('click', hideGlobalResults);
 globalBox.addEventListener('click', e => {
-  const cityButton = e.target.closest('[data-global-city]');
-  if (cityButton) {
-    const city = globalCityMatches[+cityButton.dataset.globalCity];
-    if (city) { $('#q').value = ''; applyFilter(); hideGlobalResults(); flyToCity(city.lat, city.lon); }
-    return;
-  }
-  const placeButton = e.target.closest('[data-global-place]');
-  if (placeButton) {
-    const place = globalPlaceMatches[+placeButton.dataset.globalPlace];
-    if (place) { hideGlobalResults(); openGlobalPlace(place); }
+  const button = e.target.closest('[data-global-result]'); if (!button) return;
+  const result = globalMatches[+button.dataset.globalResult]; if (!result) return;
+  hideGlobalResults();
+  if (result.type === 'place') openGlobalPlace(result.place);
+  else {
+    const point = result.type === 'city' ? result.city : result.address;
+    $('#q').value = ''; applyFilter(); flyToCity(point.lat, point.lon, result.type === 'city' ? 13.6 : 16);
   }
 });
 document.addEventListener('click', e => { if (!e.target.closest('.topbar')) hideGlobalResults(); });
