@@ -40,7 +40,7 @@
 
   function eligible(index, place, filters = {}) {
     if (filters.category && filters.category !== 'all' && place.cat !== filters.category) return false;
-    if (filters.noSite && [1, 2].includes(place.siteCode)) return false;
+    if (filters.noSite && [1, 2, 10].includes(place.siteCode)) return false;
     if (filters.hasContact && place.hasContact !== true) return false;
     const city = normalize(filters.city);
     if (city) {

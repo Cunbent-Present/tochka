@@ -61,6 +61,14 @@ test('фильтры действуют до ограничения выдачи
   assert.ok(filtered.results.filter(x => x.type === 'place').every(x =>
     x.place.city === 'Казань' && x.place.cat === 'beauty' && x.place.siteCode !== 2 && x.place.hasContact));
 });
+test('сайт-визитка не попадает в фильтр без сайта', () => {
+  const categories = { beauty: { name: 'Салон красоты', syn: [] } };
+  const index = globalSearch.prepare({ version: 3, places: [
+    ['n1', 'Art age', 55.775556, 49.13315, 'Казань', '', 'ru-ta', 'beauty', 10, 1]
+  ], cities: [] }, categories);
+  assert.equal(globalSearch.searchResults(index, 'Art age', categories, search.score, null).totalPlaces, 1);
+  assert.equal(globalSearch.searchResults(index, 'Art age', categories, search.score, null, { noSite: true }).totalPlaces, 0);
+});
 
 test('единая выдача различает одноимённые заведения и предлагает адрес', () => {
   const categories = { beauty: { name: 'Салон красоты', syn: ['салон'] } };
