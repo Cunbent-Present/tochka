@@ -1722,11 +1722,14 @@ function select(id, fly, skipMove = false) {
   const privateMode = privateModeOn();
   const row = (k, v, btn = '') => `<div class="row"><span class="k">${k}</span><span class="v">${v}</span>${btn || '<span></span>'}</div>`;
   const phones = !privateMode && p.phone ? p.phone.split(/[;,]\s*/).map(t => `<a class="tel" href="tel:${esc(t.replace(/[^\d+]/g, ''))}">${esc(t)}</a>`).join('<br>') : '';
+  const vkLinks = TochkaSocialLinks.parse(p.vk, 'vk');
+  const igLinks = TochkaSocialLinks.parse(p.inst, 'instagram');
+  const socialActions = (label, links, platform) => links && `<span class="social-channel"><b>${label}</b><a href="${esc(links.profile)}" target="_blank" rel="noopener">Профиль</a><a href="${esc(links.chat)}" data-social-dm="${platform}" target="_blank" rel="noopener" title="Скопировать заготовку и открыть переписку">Написать</a></span>`;
   const soc = privateMode ? '' : [
     p.tg && `<a href="${esc(handle(p.tg, 'https://t.me/'))}" target="_blank" rel="noopener">Telegram</a>`,
-    p.vk && `<a href="${esc(handle(p.vk, 'https://vk.com/'))}" target="_blank" rel="noopener">VK</a>`,
-    p.inst && `<a href="${esc(handle(p.inst, 'https://instagram.com/'))}" target="_blank" rel="noopener" title="В России Instagram открывается только через VPN и просит войти">Instagram</a>`
-  ].filter(Boolean).join(' · ');
+    socialActions('VK', vkLinks, 'vk'),
+    socialActions('Instagram', igLinks, 'instagram')
+  ].filter(Boolean).join('');
   const addr = [p.city, p.addr].filter(Boolean).join(', ');
   const l = lead(p);
   const pro = isPro(), canSeeContacts = pro || (session && p.freeRevealedFor === session.user.id);
@@ -1776,6 +1779,7 @@ function select(id, fly, skipMove = false) {
       <a class="mini" href="https://www.openstreetmap.org/edit#map=19/${p.lat}/${p.lon}" target="_blank" rel="noopener">Добавить на OpenStreetMap для всех</a></div>`}</div>`
     : `<div class="src">Источник: OpenStreetMap${p.db ? ' (база Точки)' : ''}${privateMode ? '' : `. Нашли ошибку? <a href="${p.osm}" target="_blank" rel="noopener">Исправить на карте OSM</a>`}</div>`}`;
   $('#card').scrollTop = 0;
+  $('#card').querySelectorAll('[data-social-dm]').forEach(a => a.onclick = () => copy(socialDraftFor(p), 'Текст скопирован — вставьте и проверьте его в чате'));
   $('#cx').onclick = closeCard;
   $('#fav').onclick = () => { toggleFav(p.id); const on = isFav(p.id); $('#fav').textContent = on ? '★' : '☆'; $('#fav').setAttribute('aria-pressed', on); };
   // перезапуск «всплытия» карточки
@@ -1971,6 +1975,12 @@ function fillTpl(t, p) {
     .replace(/\{про_сайт\}/g, ABOUT_SITE[siteKind(p)])
     .replace(/\{подпись\}/g, sign.trim() ? '\n\n' + sign.trim() : '');
 }
+function socialDraftFor(p) {
+  const repeat = notes.some(n => n.pid === p.id && n.s && n.s !== 'new');
+  if (!store.get(TPL_KEY, null) && !repeat) return emailDraftFor(p).body;
+  const source = tpls.length ? tpls : DEFAULT_TPL;
+  return fillTpl(source[repeat && source.length > 2 ? 2 : 0].t, p);
+}
 const EMAIL_IDEA = {
   barber: 'услуги, цены, мастера и удобная запись', beauty: 'услуги, цены, мастера и удобная запись',
   nails: 'услуги, цены, работы мастеров и удобная запись',
@@ -2040,7 +2050,10 @@ function drawMsg() {
   const acts = [`<button class="btn pri" type="button" data-act="copy">Скопировать текст</button>`];
   if (p.tg) acts.push(`<a class="btn" data-act="open" href="${esc(handle(p.tg, 'https://t.me/'))}" target="_blank" rel="noopener">Telegram</a>`);
   if (wa) acts.push(`<a class="btn" data-act="wa" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>`);
-  if (p.vk) acts.push(`<a class="btn" data-act="open" href="${esc(handle(p.vk, 'https://vk.com/'))}" target="_blank" rel="noopener">VK</a>`);
+  const vkLinks = TochkaSocialLinks.parse(p.vk, 'vk');
+  const igLinks = TochkaSocialLinks.parse(p.inst, 'instagram');
+  if (vkLinks) acts.push(`<a class="btn" href="${esc(vkLinks.profile)}" target="_blank" rel="noopener">VK: профиль</a>`, `<a class="btn" data-act="dm" href="${esc(vkLinks.chat)}" target="_blank" rel="noopener">VK: написать</a>`);
+  if (igLinks) acts.push(`<a class="btn" href="${esc(igLinks.profile)}" target="_blank" rel="noopener">Instagram: профиль</a>`, `<a class="btn" data-act="dm" href="${esc(igLinks.chat)}" target="_blank" rel="noopener">Instagram: написать</a>`);
   if (siteKind(p) === 'social') acts.push(`<a class="btn" data-act="open" href="${esc(/^https?:/.test(p.site) ? p.site : 'https://' + p.site)}" target="_blank" rel="noopener">Их страница</a>`);
   if (p.email) acts.push(`<a class="btn" data-act="mail" href="https://mail.google.com/mail/?view=cm&fs=1" target="_blank" rel="noopener">Открыть в Gmail</a>`);
   if (p.phone) acts.push(`<a class="btn" data-act="call" href="tel:${esc(String(p.phone).split(/[;,]/)[0].replace(/[^\d+]/g, ''))}">Позвонить</a>`);
@@ -2057,7 +2070,7 @@ function drawMsg() {
       toast('Письмо откроется в Gmail. После отправки отметьте его в «Точке».', 3800);
     }
     if (act === 'sent') { logContact(p); closeMsg(); return; }
-    if (act === 'copy' || act === 'open') copy(text, act === 'open' ? 'Текст скопирован — вставьте его в чат' : 'Текст скопирован');
+    if (act === 'copy' || act === 'open' || act === 'dm') copy(text, act === 'copy' ? 'Текст скопирован' : 'Текст скопирован — вставьте и проверьте его в чате');
   });
 }
 function logContact(p) {
