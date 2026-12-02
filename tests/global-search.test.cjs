@@ -28,7 +28,7 @@ test('the generated public index omits contacts and deduplicates overlapping fil
     assert.equal(result.places, 2);
     assert.equal(payload.version, 3);
     assert.equal(payload.places.filter(p => p[0] === 'n1').length, 1);
-    assert.equal(globalSearch.prepare(payload, { beauty: { name: 'Салон красоты', syn: [] } }).places.find(p => p.id === 'n1').siteStatus, 'Сайт не найден при проверке');
+    assert.equal(globalSearch.prepare(payload, { beauty: { name: 'Салон красоты', syn: [] } }).places.find(p => p.id === 'n1').siteStatus, 'Сайт пока не подтверждён');
     assert.equal(payload.places.find(p => p[0] === 'n1')[9], 1);
     assert.equal(payload.places.find(p => p[0] === 'n2')[9], 0);
     assert.ok(payload.cities.some(c => c[0] === 'Москва'));
@@ -74,7 +74,7 @@ test('единая выдача различает одноимённые зав
     .filter(result => result.type === 'place').map(result => result.place);
   assert.equal(places.length, 2);
   assert.deepEqual(places.map(p => p.city).sort(), ['Казань', 'Москва']);
-  assert.equal(places[0].siteStatus, 'Сайт не найден при проверке');
+  assert.equal(places[0].siteStatus, 'Сайт пока не подтверждён');
   const addressResults = globalSearch.suggestResults(index, 'Баумана', categories, search.score, null);
   assert.ok(addressResults.some(result => result.type === 'address' && result.address.city === 'Казань'));
   assert.equal(addressResults.filter(result => result.type === 'address' && result.address.address === 'Баумана улица' && result.address.city === 'Казань').length, 1);

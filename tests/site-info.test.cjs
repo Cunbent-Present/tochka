@@ -7,6 +7,13 @@ test('пустое поле не доказывает отсутствие са�
   assert.equal(result.label, 'Нет данных о сайте');
   assert.match(result.detail, /может существовать/);
 });
+test('не найденная при проверке ссылка не называется отсутствующим сайтом', () => {
+  const result = info.describe({ chk: { s: 'none', how: 'd', d: '2026-11-17' } });
+  assert.equal(result.label, 'Сайт пока не подтверждён');
+  assert.match(result.detail, /может существовать/);
+  assert.match(result.method, /домена/);
+  assert.equal(result.date, '2026-11-17');
+});
 test('сайт бренда не становится сайтом отдельного филиала', () => {
   const p = { brandSite: 'https://chain.example.ru' };
   assert.equal(info.kind(p), 'none');

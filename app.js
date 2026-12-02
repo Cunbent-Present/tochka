@@ -256,7 +256,7 @@ function siteInfoHtml(p) {
     ${related.map(([label, url]) => `<small>${esc(label)} из OpenStreetMap: <a href="${esc(TochkaSiteInfo.safeUrl(url))}" target="_blank" rel="noopener">${esc(new URL(TochkaSiteInfo.safeUrl(url)).hostname)}</a> · относится к сети, проверьте филиал</small>`).join('')}
     ${info.method ? `<small>Проверяли: ${esc(info.method)}</small>` : ''}
     <small>${date ? `Проверка: ${esc(date)}${info.stale ? ' · данные старше 30 дней' : ''}` : 'Дата проверки неизвестна'}</small>
-    <details class="site-explain"><summary>Почему такой вывод?</summary><p>${esc(info.detail)} ${info.source ? `Источник данных: ${esc(info.source)}.` : 'В исходных данных отдельный сайт не указан.'} ${info.method ? `Дополнительная проверка: ${esc(info.method)}.` : 'Дополнительной проверки по названию пока нет.'} Проверка может пропустить сайт; перед обращением сверьте карточку заведения.</p>${p.osm ? `<a href="${esc(p.osm)}" target="_blank" rel="noopener">Сайт есть? Исправить данные в OpenStreetMap</a>` : ''}</details>
+    <details class="site-explain"><summary>Что проверили</summary><p>${info.source ? `Источник данных: ${esc(info.source)}.` : 'В исходных данных отдельный сайт не указан.'} ${info.method ? `Дополнительная проверка: ${esc(info.method)}.` : 'Дополнительной проверки по названию пока нет.'} Проверка может пропустить сайт; перед обращением сверьте карточку заведения.</p>${p.osm ? `<a href="${esc(p.osm)}" target="_blank" rel="noopener">Сайт есть? Исправить данные в OpenStreetMap</a>` : ''}</details>
     <a class="site-search" href="${esc(TochkaSiteInfo.searchUrl({ ...p, category: CATS[p.cat]?.name, city: p.city || dbCityAt(p.lat, p.lon)?.name || nearestCity(p.lat, p.lon) }))}" target="_blank" rel="noopener">Найти сайт в Яндексе</a>
     <span class="site-info-links">Проверить карточку: <a href="${esc(directories.yandex)}" target="_blank" rel="noopener">Яндекс Карты</a> · <a href="${esc(directories.gis)}" target="_blank" rel="noopener">2ГИС</a></span>
     </div>`;
@@ -766,7 +766,7 @@ function lead(p) {
   const kind = siteKind(p), why = [];
   let s = 0;
   if (kind === 'none' && p.site && p.siteDead) { s += 60; why.push('указанный сайт не открывается'); }
-  else if (kind === 'none' && p.chk && p.chk.s === 'none') { s += 60; why.push('сайт не нашли и при проверке'); }
+  else if (kind === 'none' && p.chk && p.chk.s === 'none') { s += 60; why.push('сайт пока не подтверждён'); }
   else if (kind === 'none') { s += 55; why.push('сайт не указан в источнике'); }
   else if (kind === 'social') { s += 45; why.push('указана страница вместо отдельного сайта'); }
   else why.push('есть ссылка на сайт');
