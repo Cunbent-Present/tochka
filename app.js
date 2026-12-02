@@ -1949,7 +1949,7 @@ $('#export').onclick = () => {
   toast('Файл сохранён в «Загрузки» — откройте его в Excel', 2600);
 };
 /* ---------- «Написать»: шаблоны сообщений ---------- */
-const TPL_KEY = 'tochka-tpl', SIGN_KEY = 'tochka-sign';
+const TPL_KEY = 'tochka-tpl', SIGN_KEY = 'tochka-sign', CLIENT_DRAFT_KEY = 'tochka-client-draft';
 const DEFAULT_TPL = [
   { n: 'Знакомство', t: 'Здравствуйте! Смотрю «{название}» на карте и вижу, что {про_сайт}. Я делаю сайты для салонов и барбершопов: с ценами, мастерами и онлайн-записью. Могу бесплатно показать, как мог бы выглядеть ваш сайт. Интересно?{подпись}' },
   { n: 'Коротко', t: 'Добрый день! Делаю сайты для салонов и барбершопов. Для «{название}» могу сделать простой сайт с онлайн-записью примерно за неделю. Показать примеры работ?{подпись}' },
@@ -1957,7 +1957,32 @@ const DEFAULT_TPL = [
 ];
 let tpls = store.get(TPL_KEY, null) || DEFAULT_TPL.map(x => ({ ...x }));
 let sign = store.get(SIGN_KEY, '');
-let msgPlace = null, msgDraft = null, tplIdx = 0, logged = false;
+let clientDraft = store.get(CLIENT_DRAFT_KEY, '');
+let msgPlace = null, msgDraft = null, tplIdx = 0, msgUseClientDraft = false, logged = false;
+$('#clientDraft').value = clientDraft;
+$('#clientDraft').oninput = () => { clientDraft = $('#clientDraft').value; store.set(CLIENT_DRAFT_KEY, clientDraft); };
+function closeClientTemplates() { $('#clientTplSheet').hidden = true; $('#clientTemplates').focus(); }
+function drawClientTemplates() {
+  $('#clientTplList').innerHTML = tpls.map((x, i) => `<div class="client-tpl">
+    <input data-client-name="${i}" value="${esc(x.n)}" aria-label="Название заготовки ${i + 1}" placeholder="Название заготовки">
+    <textarea data-client-text="${i}" rows="4" aria-label="Текст заготовки ${i + 1}" placeholder="Текст сообщения">${esc(x.t)}</textarea>
+    <div class="client-tpl-actions"><button class="btn" type="button" data-client-delete="${i}" ${tpls.length < 2 ? 'disabled' : ''}>Удалить</button>
+    <button class="btn pri" type="button" data-client-apply="${i}">Применить к черновику</button></div></div>`).join('');
+  $('#clientTplList').querySelectorAll('[data-client-name]').forEach(el => el.oninput = () => { tpls[+el.dataset.clientName].n = el.value; store.set(TPL_KEY, tpls); });
+  $('#clientTplList').querySelectorAll('[data-client-text]').forEach(el => el.oninput = () => { tpls[+el.dataset.clientText].t = el.value; store.set(TPL_KEY, tpls); });
+  $('#clientTplList').querySelectorAll('[data-client-delete]').forEach(el => el.onclick = () => { tpls.splice(+el.dataset.clientDelete, 1); store.set(TPL_KEY, tpls); drawClientTemplates(); });
+  $('#clientTplList').querySelectorAll('[data-client-apply]').forEach(el => el.onclick = () => {
+    const text = tpls[+el.dataset.clientApply].t;
+    if (!text.trim()) return toast('Сначала добавьте текст заготовки');
+    clientDraft = text; store.set(CLIENT_DRAFT_KEY, text); $('#clientDraft').value = text;
+    closeClientTemplates(); $('#clientDraft').focus();
+    toast('Текст применён к черновику. Сообщение не отправлено.', 3500);
+  });
+}
+$('#clientTemplates').onclick = () => { if (privateModeOn()) return privateModeMessage(); if (needPro('tpl')) return; drawClientTemplates(); $('#clientTplSheet').hidden = false; };
+$('#clientTplAdd').onclick = () => { tpls.push({ n: 'Моя заготовка', t: '' }); store.set(TPL_KEY, tpls); drawClientTemplates(); [...$('#clientTplList').querySelectorAll('[data-client-name]')].at(-1)?.focus(); };
+$('#clientTplClose').onclick = closeClientTemplates;
+$('#clientTplSheet').addEventListener('click', e => { if (e.target.id === 'clientTplSheet') closeClientTemplates(); });
 const ABOUT_SITE = {
   none: 'в источнике не удалось найти работающий сайт',
   social: 'у вас указана страница в соцсети, каталоге или сервисе записи',
@@ -1976,6 +2001,7 @@ function fillTpl(t, p) {
     .replace(/\{подпись\}/g, sign.trim() ? '\n\n' + sign.trim() : '');
 }
 function socialDraftFor(p) {
+  if (clientDraft.trim()) return fillTpl(clientDraft, p);
   const repeat = notes.some(n => n.pid === p.id && n.s && n.s !== 'new');
   if (!store.get(TPL_KEY, null) && !repeat) return emailDraftFor(p).body;
   const source = tpls.length ? tpls : DEFAULT_TPL;
@@ -2032,6 +2058,7 @@ function openMsg(p) {
   if (privateModeOn()) return privateModeMessage();
   msgPlace = p; logged = false;
   msgDraft = notes.find(n => n.pid === p.id && n.mailDraft && n.s === 'new') || null;
+  msgUseClientDraft = !!clientDraft.trim() && !msgDraft;
   const exists = notes.find(n => n.pid === p.id && n.s && n.s !== 'new');
   tplIdx = exists && tpls.length > 2 ? 2 : 0;   // уже писали — предлагаем «Повторно»
   $('#msTitle').textContent = 'Написать: ' + p.name;
@@ -2043,9 +2070,11 @@ function drawMsg() {
   const p = msgPlace; if (!p) return;
   if (!tpls.length) tpls = DEFAULT_TPL.map(x => ({ ...x }));
   tplIdx = Math.min(tplIdx, tpls.length - 1);
-  $('#tplChips').innerHTML = tpls.map((x, i) => `<button type="button" class="chip" data-tpl="${i}" aria-pressed="${i === tplIdx}">${esc(x.n || 'Шаблон ' + (i + 1))}</button>`).join('');
-  $('#tplChips').querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => { msgDraft = null; tplIdx = +b.dataset.tpl; drawMsg(); });
-  $('#msText').value = msgDraft ? msgDraft.mailBody : fillTpl(tpls[tplIdx].t, p);
+  $('#tplChips').innerHTML = (clientDraft.trim() ? `<button type="button" class="chip" data-client-draft aria-pressed="${msgUseClientDraft}">Черновик из «Клиентов»</button>` : '') +
+    tpls.map((x, i) => `<button type="button" class="chip" data-tpl="${i}" aria-pressed="${!msgUseClientDraft && i === tplIdx}">${esc(x.n || 'Шаблон ' + (i + 1))}</button>`).join('');
+  $('#tplChips').querySelector('[data-client-draft]')?.addEventListener('click', () => { msgDraft = null; msgUseClientDraft = true; drawMsg(); });
+  $('#tplChips').querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => { msgDraft = null; msgUseClientDraft = false; tplIdx = +b.dataset.tpl; drawMsg(); });
+  $('#msText').value = msgDraft ? msgDraft.mailBody : fillTpl(msgUseClientDraft ? clientDraft : tpls[tplIdx].t, p);
   const wa = p.phone && waNumber(p.phone);
   const acts = [`<button class="btn pri" type="button" data-act="copy">Скопировать текст</button>`];
   if (p.tg) acts.push(`<a class="btn" data-act="open" href="${esc(handle(p.tg, 'https://t.me/'))}" target="_blank" rel="noopener">Telegram</a>`);

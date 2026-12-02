@@ -24,7 +24,7 @@
 <script>try { const t = localStorage.getItem('tochka-theme'); if (t !== 'auto') document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light'); } catch { document.documentElement.setAttribute('data-theme', 'light'); }</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261202-dm1">
+<link rel="stylesheet" href="style.css?v=20261202-client-drafts1">
   <link rel="stylesheet" href="workspace.css?v=20261123-type1">
 <link rel="stylesheet" href="buttons.css?v=1">
 <link rel="stylesheet" href="design-refresh.css?v=3">
@@ -128,6 +128,12 @@
       <section class="sec sec-todo"><h3><span>Следующие действия</span><span id="todoN"></span></h3><div class="todo" id="todo"></div></section>
       <section class="sec sec-funnel"><h3><span>Воронка</span><span id="conv"></span></h3><div class="funnel" id="funnel"></div>
         <h3 class="mt"><span>Сообщений за неделю</span><span id="weekSum"></span></h3><div class="week" id="week"></div><div class="wl" id="wl"></div></section>
+      <section class="sec sec-draft" aria-labelledby="clientDraftTitle"><h3 id="clientDraftTitle">Черновик сообщения</h3>
+        <div class="client-draft-panel"><p class="small">Это заготовленный текст, а не отправленное сообщение. Нажмите «Заготовки», затем «Применить» — текст появится здесь и в поле «Написать» для клиента.</p>
+          <textarea id="clientDraft" rows="5" aria-label="Заготовленный текст сообщения" placeholder="Выберите заготовку или напишите свой текст…"></textarea>
+          <div class="client-draft-actions"><span class="small">Можно изменить перед отправкой. Хранится на этом устройстве.</span><button class="btn" id="clientTemplates" type="button">Заготовки сообщений</button></div>
+        </div>
+      </section>
       <section class="sec sec-notes"><h3><span>Блокнот</span><span id="cnt">0</span></h3>
         <form class="np-form" id="nf">
           <textarea id="nt" placeholder="Имя, телефон, кому написать и о чём…" aria-label="Новая заметка"></textarea>
@@ -193,6 +199,15 @@
       <div id="tplList"></div>
       <div class="ms-acts"><button class="btn" id="tplAdd" type="button">+ Новый шаблон</button><button class="btn" id="tplReset" type="button">Вернуть стандартные</button><button class="btn pri" id="tplDone" type="button">Готово</button></div>
     </div>
+  </div>
+</div>
+
+<div class="sheet" id="clientTplSheet" hidden>
+  <div class="sheet-card client-tpl-sheet" role="dialog" aria-labelledby="clientTplTitle" aria-modal="true">
+    <div class="sheet-h"><h3 id="clientTplTitle">Заготовки сообщений</h3><button class="x" id="clientTplClose" type="button" aria-label="Закрыть">×</button></div>
+    <p class="small">«Применить» переносит текст только в черновик раздела «Клиенты». Сообщение никому не отправляется.</p>
+    <div id="clientTplList"></div>
+    <button class="btn" id="clientTplAdd" type="button">+ Новая заготовка</button>
   </div>
 </div>
 
@@ -349,7 +364,7 @@
 <script src="site-info.js?v=20261202-minisite1"></script>
 <script src="crm-stats.js?v=20261201-crm2"></script>
 <script src="social-links.js?v=20261202-dm1"></script>
-<script src="app.js?v=20261202-dm1"></script>
+<script src="app.js?v=20261202-client-drafts1"></script>
 <script src="workspace.js?v=20261201-crm3"></script>
 <script src="buttons.js?v=1"></script>
 <script src="push.js?v=20261127-guide"></script>

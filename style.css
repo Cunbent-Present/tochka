@@ -294,6 +294,18 @@ select.mini{height:28px;padding:0 6px;color:var(--fg);cursor:pointer;background:
 
 /* ---------- клиенты ---------- */
 .crm{padding-bottom:20px}
+.sec-draft{grid-column:1/-1}
+.client-draft-panel{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:inset 0 1px 0 var(--hi),0 2px 0 var(--edge)}
+.client-draft-panel p{margin:0;line-height:1.45}
+#clientDraft{width:100%;min-height:112px;resize:vertical;border:1px solid var(--line);background:var(--soft);border-radius:12px;padding:11px 12px;color:var(--fg);font:inherit;line-height:1.45}
+#clientDraft:focus{outline:none;border-color:var(--accent);background:var(--panel)}
+.client-draft-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.client-tpl-sheet{max-width:560px}
+#clientTplList{display:grid;gap:12px}
+.client-tpl{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--soft)}
+.client-tpl input,.client-tpl textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--fg);font:inherit;padding:9px 10px}
+.client-tpl textarea{resize:vertical;line-height:1.45}
+.client-tpl-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:14px 16px 4px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:inset 0 1px 0 var(--hi),0 2px 0 var(--edge)}
 .kpi b{display:block;font-family:var(--f-display);font-weight:500;font-size:24px;font-variant-numeric:tabular-nums}
