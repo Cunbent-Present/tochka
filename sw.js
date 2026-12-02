@@ -1,9 +1,9 @@
 // Кэширует оболочку приложения, чтобы оно быстро открывалось и ставилось на телефон.
-const CACHE = 'tochka-v62-client-drafts';
+const CACHE = 'tochka-v63-verified-sites';
 const DATA_CACHE = 'tochka-data-v1';
 const MAX_DATA_FILES = 16;
 const CORE = [
-  './', 'index.html', 'style.css?v=20261202-client-drafts1', 'search.js?v=20261129-search1', 'global-search.js?v=20261202-minisite1', 'site-info.js?v=20261202-minisite1', 'crm-stats.js?v=20261201-crm2',
+  './', 'index.html', 'style.css?v=20261202-client-drafts1', 'search.js?v=20261129-search1', 'global-search.js?v=20261202-minisite1', 'site-info.js?v=20261202-verified-sites1', 'crm-stats.js?v=20261201-crm2',
   'app.js?v=20261202-client-drafts1', 'social-links.js?v=20261202-dm1', 'workspace.css?v=20261123-type1', 'workspace.js?v=20261201-crm3',
   'buttons.css?v=1', 'buttons.js?v=1', 'design-refresh.css?v=3', 'push.js?v=20261127-guide',
   'completeness.js', 'diamond-3d.js',

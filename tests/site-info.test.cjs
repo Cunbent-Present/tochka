@@ -30,6 +30,13 @@ test('сайт-визитка учитывается как сайт, но ос�
   assert.equal(info.describe(p).label, 'Сайт-визитка');
   assert.match(info.describe(p).source, /Яндекс Бизнеса/);
 });
+test('вручную подтверждённая страница показывается с источником проверки', () => {
+  const p = { site: 'https://studio-lime.clients.site/', chk: { s: 'own', url: 'https://studio-lime.clients.site/', d: '2026-12-02', how: 'm' },
+    siteCheck: { status: 'ok', date: '2026-12-02', url: 'https://studio-lime.clients.site/' } };
+  assert.equal(info.kind(p), 'own');
+  assert.equal(info.describe(p).label, 'Сайт-визитка');
+  assert.match(info.describe(p).source, /Сверено вручную/);
+});
 test('ошибка сети не превращает указанный сайт в отсутствующий', () => {
   const p = { site: 'https://example.ru', siteCheck: { status: 'unknown', date: '2026-11-27', url: 'https://example.ru' } };
   assert.equal(info.kind(p), 'own');
