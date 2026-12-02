@@ -1453,7 +1453,7 @@ async function showGlobalResults() {
     const search = TochkaGlobalSearch.searchResults(index, q, CATS, TochkaSearch.score,
       { lat: center.lat, lon: center.lng }, globalFilters, 12);
     globalMatches = search.results;
-    globalList.innerHTML = `<span class="group">${q.length >= 3 ? `Найдено заведений: ${search.totalPlaces.toLocaleString('ru-RU')}` : 'Для поиска заведений введите ещё символ'}${globalMatches.length ? ` · показаны первые ${globalMatches.length} результатов` : ''}</span>`
+    globalList.innerHTML = `<span class="group">${q.length >= 3 ? `Найдено заведений: ${search.totalPlaces.toLocaleString('ru-RU')}` : 'Для поиска заведений введите ещё символ'}${globalMatches.length ? ` · результатов в списке: ${globalMatches.length}` : ''}</span>`
       + (globalMatches.length ? globalMatches.map((result, i) => {
         if (result.type === 'city') return `<button type="button" class="global-result" data-global-result="${i}"><span class="global-type">Город</span><span class="global-result-main"><b>${esc(result.city.name)}</b><small>${esc(result.city.region || 'Перейти к городу')}</small></span></button>`;
         if (result.type === 'address') {
