@@ -57,3 +57,5 @@
 @media (max-width:760px) { .crm .kpis { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; } .crm .kpi { padding: 12px 10px; } .crm .kpi b { font-size: 25px; } .crm .kpi-label { font-size: 12px; } .crm .kpi-detail { font-size: 11px; } }
 @media (max-width:600px) { .crm .kpis { grid-template-columns: 1fr; } .crm .kpi { display: grid; grid-template-columns: 48px minmax(0,1fr); column-gap: 12px; align-items: center; } .crm .kpi b { grid-row: span 3; } .crm .kpi-label { margin: 0; } .crm .kpi-meter { margin-top: 6px; } }
 @media (prefers-reduced-motion:reduce) { .crm .tcard, .crm .kpi-meter i { transition: none; } .crm .tcard:hover { transform: none; } }
+
+.item .contacted-tag { display: inline-flex; align-items: center; border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line)); background: color-mix(in srgb, var(--ok) 12%, var(--panel)); color: var(--ok); border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 700; white-space: nowrap; }

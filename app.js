@@ -1538,13 +1538,13 @@ function visibleInView() {
 let sortMode = store.get('tochka-sort', 'near');
 const plural = (n, f) => f[(n % 10 === 1 && n % 100 !== 11) ? 0 : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? 1 : 2];
 const fmtDist = d => d < 1000 ? Math.round(d / 10) * 10 + ' м' : (d / 1000).toFixed(1).replace('.', ',') + ' км';
-function itemHtml({ p, d }) {
+function itemHtml({ p, d }, contactedPlaceIds) {
   const l = lead(p);
   return `<button type="button" class="item${p.id === sel ? ' sel' : ''}" data-id="${p.id}">
     <span class="ic" style="--c:${CATS[p.cat].color}">${catIcon(p.cat)}</span>
     <span><div class="nm">${isFav(p.id) ? '<span class="favmark">★</span> ' : ''}${esc(p.name)}</div>
     <div class="sub">${esc(CATS[p.cat].name)}${p.addr ? ' · ' + (privateModeOn() ? privateMask('address') : esc(p.addr)) : ''} · ${fmtDist(d)}</div>
-    <div class="meta-line">${lvPill(l)}<span class="flag${l.kind === 'own' ? ' soft' : ''}">${esc(TochkaSiteInfo.describe(p).label)}</span>${p.mine ? '<span class="mine-tag">Ваше</span>' : ''}</div></span>
+    <div class="meta-line">${lvPill(l)}<span class="flag${l.kind === 'own' ? ' soft' : ''}">${esc(TochkaSiteInfo.describe(p).label)}</span>${contactedPlaceIds.has(String(p.id)) ? '<span class="contacted-tag">✓ Уже написал</span>' : ''}${p.mine ? '<span class="mine-tag">Ваше</span>' : ''}</div></span>
   </button>`;
 }
 function bindItems(root) {
@@ -1563,6 +1563,7 @@ const skeleton = n => Array.from({ length: n }, () => '<div class="item skel" ar
 const emptyHtml = text => `<div class="empty"><svg class="empty-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.13 9.51A8.5 8.5 0 1 1 14.49 3.87"/><circle cx="18" cy="6" r="2.6"/></svg>${text}</div>`;
 function drawList() {
   const c = viewCenter(), cc = [c.lat, c.lng];
+  const contactedPlaceIds = new Set(notes.filter(n => n.pid != null && ['sent', 'reply', 'deal', 'ignore', 'no'].includes(n.s)).map(n => String(n.pid)));
   const src = favOnly ? visible : visibleInView();
   if (sortMode === 'lead' && !isPro()) sortMode = 'near';
   const rows = src.map(p => ({ p, d: distM(cc, [p.lat, p.lon]), s: lead(p).score }))
@@ -1574,18 +1575,18 @@ function drawList() {
       <div class="seg" role="group" aria-label="Сортировка">
         <button type="button" data-sort="near" aria-pressed="${sortMode === 'near'}">Ближе</button>
         <button type="button" data-sort="lead" aria-pressed="${sortMode === 'lead'}" title="Сначала те, кому больше всего нужен сайт">Лучшие клиенты</button>
-      </div></div>` + (rows.length ? rows.map(itemHtml).join('') : loading ? skeleton(6) : emptyHtml(emptyText()));
+      </div></div>` + (rows.length ? rows.map(row => itemHtml(row, contactedPlaceIds)).join('') : loading ? skeleton(6) : emptyHtml(emptyText()));
     L.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { if (b.dataset.sort === 'lead' && needPro('sort')) return; sortMode = b.dataset.sort; store.set('tochka-sort', sortMode); drawList(); L.scrollTop = 0; });
     bindItems(L);
   }
-  if (!sel) drawNear(rows, src.length);
+  if (!sel) drawNear(rows, src.length, contactedPlaceIds);
 }
 // шторка без выбранного заведения: «Рядом» со сводкой
-function drawNear(rows, total) {
+function drawNear(rows, total, contactedPlaceIds) {
   const noSiteN = rows.filter(r => lead(r.p).kind !== 'own').length;
   $('#card').innerHTML = `<div class="near-h"><b>${favOnly ? 'Избранное' : 'Рядом'}</b>
     <div class="small">${rows.length ? `${total > rows.length ? `Показаны ${rows.length} из ${total.toLocaleString('ru-RU')}` : `${rows.length} ${plural(rows.length, ['заведение', 'заведения', 'заведений'])}`} · ${noSiteN} без своего сайта${loading ? ' · база ещё загружается' : ''}` : loading ? 'Загружаю заведения…' : emptyText()}</div></div>`
-    + (rows.length ? rows.slice(0, 60).map(itemHtml).join('') : loading ? skeleton(3) : '');
+    + (rows.length ? rows.slice(0, 60).map(row => itemHtml(row, contactedPlaceIds)).join('') : loading ? skeleton(3) : '');
   bindItems($('#card'));
 }
 
@@ -1873,6 +1874,7 @@ function drawNotes() {
     saveNotes(); drawNotes(); toast('Сумма сделки сохранена');
   });
   if (current === 'v-crm') renderCrm(); else renderTodoBadge();
+  if (current === 'v-list' || (current === 'v-map' && !sel)) drawList();
   if (typeof workspaceSync === 'function') workspaceSync();
   $('#nl').querySelectorAll('[data-go]').forEach(b => b.onclick = async () => {
     const n = notes.find(x => x.d === +b.dataset.go); if (!n) return;
