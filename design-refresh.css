@@ -59,3 +59,6 @@
 @media (prefers-reduced-motion:reduce) { .crm .tcard, .crm .kpi-meter i { transition: none; } .crm .tcard:hover { transform: none; } }
 
 .item .contacted-tag { display: inline-flex; align-items: center; border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line)); background: color-mix(in srgb, var(--ok) 12%, var(--panel)); color: var(--ok); border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.list-head-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.list-head-actions [data-contacted="yes"] { color: var(--ok); font-weight: 700; }
+.list-head-actions [data-contacted="yes"][aria-pressed="true"] { background: color-mix(in srgb, var(--ok) 13%, var(--panel)); }

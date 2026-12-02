@@ -1536,6 +1536,7 @@ function visibleInView() {
   return visible.filter(p => b.contains([p.lon, p.lat]));
 }
 let sortMode = store.get('tochka-sort', 'near');
+let contactedOnly = false;
 const plural = (n, f) => f[(n % 10 === 1 && n % 100 !== 11) ? 0 : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? 1 : 2];
 const fmtDist = d => d < 1000 ? Math.round(d / 10) * 10 + ' м' : (d / 1000).toFixed(1).replace('.', ',') + ' км';
 function itemHtml({ p, d }, contactedPlaceIds) {
@@ -1565,21 +1566,36 @@ function drawList() {
   const c = viewCenter(), cc = [c.lat, c.lng];
   const contactedPlaceIds = new Set(notes.filter(n => n.pid != null && ['sent', 'reply', 'deal', 'ignore', 'no'].includes(n.s)).map(n => String(n.pid)));
   const src = favOnly ? visible : visibleInView();
+  const contactedPlaces = new Map();
+  notes.forEach(n => {
+    if (!contactedPlaceIds.has(String(n.pid))) return;
+    const p = places.get(n.pid) || n.place;
+    if (!p || !p.id || !Number.isFinite(Number(p.lat)) || !Number.isFinite(Number(p.lon))) return;
+    contactedPlaces.set(String(n.pid), p);
+  });
   if (sortMode === 'lead' && !isPro()) sortMode = 'near';
-  const rows = src.map(p => ({ p, d: distM(cc, [p.lat, p.lon]), s: lead(p).score }))
-    .sort(sortMode === 'lead' ? (a, z) => z.s - a.s || a.d - z.d : (a, z) => a.d - z.d).slice(0, 150);
-  const countText = src.length > rows.length ? `Показаны ${rows.length} из ${src.length.toLocaleString('ru-RU')}` : `${rows.length}`;
+  const listSource = contactedOnly ? [...contactedPlaces.values()] : src;
+  const listRows = listSource.map(p => ({ p, d: distM(cc, [p.lat, p.lon]), s: lead(p).score }))
+    .sort(sortMode === 'lead' ? (a, z) => z.s - a.s || a.d - z.d : (a, z) => a.d - z.d);
+  const rows = listRows.slice(0, 150);
+  const nearbyRows = contactedOnly ? src.map(p => ({ p, d: distM(cc, [p.lat, p.lon]), s: lead(p).score }))
+    .sort(sortMode === 'lead' ? (a, z) => z.s - a.s || a.d - z.d : (a, z) => a.d - z.d).slice(0, 150) : rows;
+  const countText = listSource.length > rows.length ? `Показаны ${rows.length} из ${listSource.length.toLocaleString('ru-RU')}` : `${rows.length}`;
   if (current === 'v-list') {
     const L = $('#list');
-    L.innerHTML = `<div class="list-head"><div><b>${favOnly ? 'Избранное' : 'Рядом'}: ${countText}</b><div class="small">${loading ? 'База района ещё загружается · ' : ''}загружено ${places.size.toLocaleString('ru-RU')}</div></div>
-      <div class="seg" role="group" aria-label="Сортировка">
+    L.innerHTML = `<div class="list-head"><div><b>${contactedOnly ? 'Уже написал' : favOnly ? 'Избранное' : 'Рядом'}: ${countText}</b><div class="small">${contactedOnly ? 'Отмечено в блокноте' : `${loading ? 'База района ещё загружается · ' : ''}загружено ${places.size.toLocaleString('ru-RU')}`}</div></div>
+      <div class="list-head-actions"><div class="seg" role="group" aria-label="Показать заведения">
+        <button type="button" data-contacted="all" aria-pressed="${!contactedOnly}">Все</button>
+        <button type="button" data-contacted="yes" aria-pressed="${contactedOnly}">Уже написал · ${contactedPlaces.size}</button>
+      </div><div class="seg" role="group" aria-label="Сортировка">
         <button type="button" data-sort="near" aria-pressed="${sortMode === 'near'}">Ближе</button>
         <button type="button" data-sort="lead" aria-pressed="${sortMode === 'lead'}" title="Сначала те, кому больше всего нужен сайт">Лучшие клиенты</button>
-      </div></div>` + (rows.length ? rows.map(row => itemHtml(row, contactedPlaceIds)).join('') : loading ? skeleton(6) : emptyHtml(emptyText()));
+      </div></div></div>` + (rows.length ? rows.map(row => itemHtml(row, contactedPlaceIds)).join('') : contactedOnly ? emptyHtml('Пока нет заведений с отметкой «Написал». Статус можно выбрать в блокноте.') : loading ? skeleton(6) : emptyHtml(emptyText()));
+    L.querySelectorAll('[data-contacted]').forEach(b => b.onclick = () => { contactedOnly = b.dataset.contacted === 'yes'; if (contactedOnly) contactedPlaces.forEach(p => { if (!places.has(p.id)) places.set(p.id, p); }); drawList(); L.scrollTop = 0; });
     L.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { if (b.dataset.sort === 'lead' && needPro('sort')) return; sortMode = b.dataset.sort; store.set('tochka-sort', sortMode); drawList(); L.scrollTop = 0; });
     bindItems(L);
   }
-  if (!sel) drawNear(rows, src.length, contactedPlaceIds);
+  if (!sel) drawNear(nearbyRows, src.length, contactedPlaceIds);
 }
 // шторка без выбранного заведения: «Рядом» со сводкой
 function drawNear(rows, total, contactedPlaceIds) {
