@@ -27,7 +27,13 @@
     const cities = payload.cities.map(([name, lat, lon, region, count]) => ({
       name, lat, lon, region, count, key: normalize(name)
     }));
-    return { places, cities };
+    const cityCells = new Map();
+    for (const city of cities) {
+      const key = `${Math.floor(city.lat)}:${Math.floor(city.lon)}`;
+      if (!cityCells.has(key)) cityCells.set(key, []);
+      cityCells.get(key).push(city);
+    }
+    return { places, cities, cityCells };
   }
 
   function suggestPlaces(index, query, categories, scorer, center, limit = 10) {
@@ -83,11 +89,12 @@
       const address = withHouse ? p.addr : p.street;
       const addressKey = withHouse ? p.addressKey : p.streetKey;
       if (!addressKey.includes(q) && !p.addressKey.includes(q)) continue;
-      const key = addressKey + ':' + (normalize(p.city) || p.slug);
+      const city = p.city || nearestCity(index, p.lat, p.lon, 30)?.name || '';
+      const key = addressKey + ':' + (normalize(city) || p.slug);
       const km = center ? distance(center.lat, center.lon, p.lat, p.lon) : Infinity;
       const old = found.get(key);
       if (old) { old.count++; if (km < old.km) { old.lat = p.lat; old.lon = p.lon; old.km = km; } }
-      else found.set(key, { address, city: p.city, slug: p.slug, lat: p.lat, lon: p.lon, km, count: 1 });
+      else found.set(key, { address, city, slug: p.slug, lat: p.lat, lon: p.lon, km, count: 1 });
     }
     return [...found.values()].sort((a, b) =>
       Number(normalize(b.address) === q) - Number(normalize(a.address) === q) ||
@@ -111,7 +118,14 @@
 
   function nearestCity(index, lat, lon, maxKm = 20) {
     let found = null, best = maxKm;
-    for (const city of index.cities) {
+    let candidates = index.cities;
+    if (index.cityCells && maxKm <= 40) {
+      candidates = [];
+      for (let y = Math.floor(lat) - 1; y <= Math.floor(lat) + 1; y++)
+        for (let x = Math.floor(lon) - 2; x <= Math.floor(lon) + 2; x++)
+          candidates.push(...(index.cityCells.get(`${y}:${x}`) || []));
+    }
+    for (const city of candidates) {
       const km = distance(lat, lon, city.lat, city.lon);
       if (km < best) { best = km; found = city; }
     }

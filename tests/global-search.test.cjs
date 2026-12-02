@@ -45,7 +45,8 @@ test('единая выдача различает одноимённые зав
   const categories = { beauty: { name: 'Салон красоты', syn: ['салон'] } };
   const index = globalSearch.prepare({ version: 2,
     places: [['n1', 'Луна', 55.75, 37.61, 'Москва', 'Тверская улица, 1', 'ru-mow', 'beauty', 7],
-      ['n2', 'Луна', 55.76, 49.12, 'Казань', 'Баумана улица, 2', 'ru-ta', 'beauty', 2]],
+      ['n2', 'Луна', 55.76, 49.12, 'Казань', 'Баумана улица, 2', 'ru-ta', 'beauty', 2],
+      ['n3', 'Солнце', 55.761, 49.121, '', 'Баумана улица, 4', 'ru-ta', 'beauty', 0]],
     cities: [['Москва', 55.75, 37.61, '', 100], ['Казань', 55.76, 49.12, '', 80]]
   }, categories);
   const places = globalSearch.suggestResults(index, 'Луна', categories, search.score, { lat: 55.75, lon: 37.61 })
@@ -55,6 +56,7 @@ test('единая выдача различает одноимённые зав
   assert.equal(places[0].siteStatus, 'Сайт не найден при проверке');
   const addressResults = globalSearch.suggestResults(index, 'Баумана', categories, search.score, null);
   assert.ok(addressResults.some(result => result.type === 'address' && result.address.city === 'Казань'));
+  assert.equal(addressResults.filter(result => result.type === 'address' && result.address.address === 'Баумана улица' && result.address.city === 'Казань').length, 1);
   assert.ok(addressResults.some(result => result.type === 'place' && result.place.id === 'n2'));
   assert.equal(globalSearch.suggestResults(index, 'Казань', categories, search.score, null)[0].type, 'city');
 });

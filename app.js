@@ -1426,6 +1426,8 @@ $('#clear').onclick = () => { $('#q').value = ''; applyFilter(); };
 
 let globalTimer, globalSequence = 0, globalMatches = [];
 const globalBox = $('#globalResults');
+const globalLocation = (index, p) => p.city || TochkaGlobalSearch.nearestCity(index, p.lat, p.lon, 30)?.name ||
+  [...dbRegions, ...dbIndex].find(x => x.slug === p.slug)?.name || 'Место не уточнено';
 function hideGlobalResults() { globalSequence++; globalMatches = []; globalBox.hidden = true; globalBox.innerHTML = ''; }
 async function showGlobalResults() {
   const q = $('#q').value.trim(), my = ++globalSequence;
@@ -1443,12 +1445,10 @@ async function showGlobalResults() {
         if (result.type === 'city') return `<button type="button" class="global-result" data-global-result="${i}"><span class="global-type">Город</span><span class="global-result-main"><b>${esc(result.city.name)}</b><small>${esc(result.city.region || 'Перейти к городу')}</small></span></button>`;
         if (result.type === 'address') {
           const a = result.address;
-          const city = a.city || TochkaGlobalSearch.nearestCity(index, a.lat, a.lon, 20)?.name || 'Город не указан';
-          return `<button type="button" class="global-result" data-global-result="${i}"><span class="global-type">Адрес</span><span class="global-result-main"><b>${esc(a.address)}</b><small>${esc(city)} · ${a.count} ${plural(a.count, ['заведение', 'заведения', 'заведений'])} рядом</small></span></button>`;
+          return `<button type="button" class="global-result" data-global-result="${i}"><span class="global-type">Адрес</span><span class="global-result-main"><b>${esc(a.address)}</b><small>${esc(globalLocation(index, a))} · ${a.count} ${plural(a.count, ['заведение', 'заведения', 'заведений'])} рядом</small></span></button>`;
         }
         const p = result.place;
-        const city = p.city || TochkaGlobalSearch.nearestCity(index, p.lat, p.lon, 20)?.name || 'Город не указан';
-        return `<button type="button" class="global-result" data-global-result="${i}"><span class="global-type">${esc(CATS[p.cat]?.name || 'Заведение')}</span><span class="global-result-main"><b>${esc(p.name)}</b><small>${esc([city, p.addr].filter(Boolean).join(' · '))}</small><small class="global-site">${esc(p.siteStatus)}</small></span></button>`;
+        return `<button type="button" class="global-result" data-global-result="${i}"><span class="global-type">${esc(CATS[p.cat]?.name || 'Заведение')}</span><span class="global-result-main"><b>${esc(p.name)}</b><small>${esc([globalLocation(index, p), p.addr].filter(Boolean).join(' · '))}</small><small class="global-site">${esc(p.siteStatus)}</small></span></button>`;
       }).join('') : '<span class="group">В собранной базе совпадений нет</span>';
   } catch {
     if (my === globalSequence) globalBox.innerHTML = '<span class="group">Общий поиск пока недоступен. Поиск рядом работает.</span>';
