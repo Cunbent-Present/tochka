@@ -15,14 +15,24 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: data          # не одновременно со сбором базы — оба сохраняют файлы в репозиторий
-  cancel-in-progress: false
-
 jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Проверить правила поиска сайтов
+        run: python -m unittest discover -s scripts -p 'test_check_sites.py'
+
   check:
+    needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 200
+    concurrency:
+      group: data      # не одновременно со сбором базы — оба сохраняют файлы в репозиторий
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
 
@@ -38,9 +48,6 @@ jobs:
         run: |
           git config user.name "tochka-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: Проверить правила поиска сайтов
-        run: python -m unittest discover -s scripts -p 'test_check_sites.py'
 
       - name: Проверить сайты
         timeout-minutes: 180
