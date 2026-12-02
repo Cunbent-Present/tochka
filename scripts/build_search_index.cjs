@@ -51,6 +51,9 @@ function siteStatus(tags, report, id) {
   if (Array.isArray(link)) p.siteCheck = { status: link[0], date: link[1], url: link[2] || p.sourceSite || p.site };
   return Math.max(0, SITE_LABELS.indexOf(siteInfo.describe(p).label));
 }
+const hasContact = tags => Number(['phone', 'contact:phone', 'email', 'contact:email',
+  'contact:vk', 'contact:telegram', 'contact:instagram', 'contact:whatsapp']
+  .some(key => String(tags[key] || '').trim()));
 
 function build(dataDir) {
   const indexPath = path.join(dataDir, 'index.json');
@@ -75,7 +78,7 @@ function build(dataDir) {
       seen.add(id);
       const city = String(tags['addr:city'] || '').trim();
       const address = [tags['addr:street'], tags['addr:housenumber']].filter(Boolean).join(', ');
-      places.push([id, tags.name, lat, lon, city, address, slug, category(tags), siteStatus(tags, report, id)]);
+      places.push([id, tags.name, lat, lon, city, address, slug, category(tags), siteStatus(tags, report, id), hasContact(tags)]);
       if (city) addCity(city, lat, lon, region);
     }
   }
@@ -91,7 +94,7 @@ function build(dataDir) {
     Math.round(c.lat / c.weight * 1e5) / 1e5,
     Math.round(c.lon / c.weight * 1e5) / 1e5, c.region, c.weight]);
   cityRows.sort((a, b) => normalize(a[0]).localeCompare(normalize(b[0])) || a[3].localeCompare(b[3]));
-  const content = JSON.stringify({ version: 2, places, cities: cityRows }) + '\n';
+  const content = JSON.stringify({ version: 3, places, cities: cityRows }) + '\n';
   const version = crypto.createHash('sha256').update(content).digest('hex').slice(0, 16);
   fs.writeFileSync(path.join(dataDir, 'search-index.json'), content);
   index.searchVersion = version;

@@ -14,14 +14,16 @@
     'Сайт не найден при проверке', 'Проверка не завершена', 'Есть сайт бренда или оператора'];
 
   function prepare(payload, categories) {
-    if (![1, 2].includes(payload?.version) || !Array.isArray(payload.places) || !Array.isArray(payload.cities))
+    if (![1, 2, 3].includes(payload?.version) || !Array.isArray(payload.places) || !Array.isArray(payload.cities))
       throw new Error('Неверный формат поискового индекса');
-    const places = payload.places.map(([id, name, lat, lon, city, addr, slug, cat, siteCode]) => {
+    const places = payload.places.map(([id, name, lat, lon, city, addr, slug, cat, siteCode, contactFlag]) => {
       const category = categories[cat] || categories.beauty;
       const street = addr.split(',')[0].trim();
       return { id, name, lat, lon, city, addr, slug, cat,
         street, streetKey: normalize(street), addressKey: normalize([city, addr].join(' ')),
-        siteStatus: payload.version === 2 ? SITE_LABELS[siteCode] || SITE_LABELS[0] : 'Статус сайта уточняется',
+        siteCode: payload.version >= 2 ? siteCode : -1,
+        siteStatus: payload.version >= 2 ? SITE_LABELS[siteCode] || SITE_LABELS[0] : 'Статус сайта уточняется',
+        hasContact: payload.version >= 3 ? contactFlag === 1 : null,
         haystack: normalize([name, city, addr, category.name, ...(category.syn || [])].join(' ')) };
     });
     const cities = payload.cities.map(([name, lat, lon, region, count]) => ({
@@ -33,10 +35,22 @@
       if (!cityCells.has(key)) cityCells.set(key, []);
       cityCells.get(key).push(city);
     }
-    return { places, cities, cityCells };
+    return { places, cities, cityCells, version: payload.version };
   }
 
-  function suggestPlaces(index, query, categories, scorer, center, limit = 10) {
+  function eligible(index, place, filters = {}) {
+    if (filters.category && filters.category !== 'all' && place.cat !== filters.category) return false;
+    if (filters.noSite && [1, 2].includes(place.siteCode)) return false;
+    if (filters.hasContact && place.hasContact !== true) return false;
+    const city = normalize(filters.city);
+    if (city) {
+      const placeCity = place.city || nearestCity(index, place.lat, place.lon, 30)?.name || '';
+      if (!normalize(placeCity).includes(city)) return false;
+    }
+    return true;
+  }
+
+  function matchPlaces(index, query, categories, scorer, center, filters = {}) {
     const rawTerms = normalize(query).split(' ').filter(Boolean);
     const terms = rawTerms.length > 1
       ? rawTerms.filter(term => !['ул', 'улица', 'дом', 'д'].includes(term))
@@ -46,6 +60,7 @@
     const exact = new Set();
     for (const p of index.places) {
       if (!terms.every(term => p.haystack.includes(term))) continue;
+      if (!eligible(index, p, filters)) continue;
       exact.add(p);
       const score = scorer(p, categories[p.cat] || categories.beauty, query);
       if (score > 0) results.push({ place: p, score,
@@ -61,13 +76,19 @@
           const edge = term.length >= 7 ? 3 : 2;
           return p.haystack.includes(term.slice(0, edge)) || p.haystack.includes(term.slice(-edge));
         })) continue;
+        if (!eligible(index, p, filters)) continue;
         const score = scorer(p, categories[p.cat] || categories.beauty, query);
         if (score > 0) results.push({ place: p, score,
           km: center ? distance(center.lat, center.lon, p.lat, p.lon) : Infinity });
       }
     }
     results.sort((a, b) => b.score - a.score || a.km - b.km || a.place.name.localeCompare(b.place.name, 'ru'));
-    return results.slice(0, limit).map(result => result.place);
+    return results;
+  }
+
+  function suggestPlaces(index, query, categories, scorer, center, limit = 10, filters = {}) {
+    return matchPlaces(index, query, categories, scorer, center, filters)
+      .slice(0, limit).map(result => result.place);
   }
 
   function suggestCities(index, query, limit = 8) {
@@ -79,7 +100,7 @@
       .slice(0, limit);
   }
 
-  function suggestAddresses(index, query, center, limit = 4) {
+  function suggestAddresses(index, query, center, limit = 4, filters = {}) {
     const q = normalize(query);
     if (q.length < 3) return [];
     const withHouse = /\d/.test(q);
@@ -89,6 +110,7 @@
       const address = withHouse ? p.addr : p.street;
       const addressKey = withHouse ? p.addressKey : p.streetKey;
       if (!addressKey.includes(q) && !p.addressKey.includes(q)) continue;
+      if (!eligible(index, p, filters)) continue;
       const city = p.city || nearestCity(index, p.lat, p.lon, 30)?.name || '';
       const key = addressKey + ':' + (normalize(city) || p.slug);
       const km = center ? distance(center.lat, center.lon, p.lat, p.lon) : Infinity;
@@ -101,19 +123,24 @@
       a.km - b.km || b.count - a.count).slice(0, limit);
   }
 
-  function suggestResults(index, query, categories, scorer, center, limit = 12) {
+  function searchResults(index, query, categories, scorer, center, filters = {}, limit = 12) {
     const q = normalize(query);
-    if (q.length < 2) return [];
-    const cities = suggestCities(index, q, 4).map(city => ({ type: 'city', city,
+    if (q.length < 2) return { results: [], totalPlaces: 0 };
+    const cities = suggestCities(index, q, 4).filter(city => !filters.city || city.key.includes(normalize(filters.city)))
+      .map(city => ({ type: 'city', city,
       rank: city.key === q ? 1000 : city.key.startsWith(q) ? 650 : 250 }));
-    const places = q.length >= 3 ? suggestPlaces(index, q, categories, scorer, center, limit)
-      .map(place => ({ type: 'place', place,
-        rank: scorer(place, categories[place.cat] || categories.beauty, q) + 100 })) : [];
-    const addresses = suggestAddresses(index, q, center, 4).map(address => ({ type: 'address', address,
+    const matched = q.length >= 3 ? matchPlaces(index, q, categories, scorer, center, filters) : [];
+    const places = matched.slice(0, limit).map(({ place, score }) => ({ type: 'place', place, rank: score + 100 }));
+    const addresses = suggestAddresses(index, q, center, 4, filters).map(address => ({ type: 'address', address,
       rank: normalize(address.address) === q ? 500 : normalize(address.address).startsWith(q) ? 330 : 180 }));
-    return [...cities, ...places, ...addresses]
+    const results = [...cities, ...places, ...addresses]
       .sort((a, b) => b.rank - a.rank)
       .slice(0, limit);
+    return { results, totalPlaces: matched.length };
+  }
+
+  function suggestResults(index, query, categories, scorer, center, limit = 12) {
+    return searchResults(index, query, categories, scorer, center, {}, limit).results;
   }
 
   function nearestCity(index, lat, lon, maxKm = 20) {
@@ -132,7 +159,7 @@
     return found;
   }
 
-  const api = { prepare, suggestPlaces, suggestCities, suggestAddresses, suggestResults, nearestCity, SITE_LABELS };
+  const api = { prepare, suggestPlaces, suggestCities, suggestAddresses, suggestResults, searchResults, nearestCity, SITE_LABELS };
   root.TochkaGlobalSearch = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);

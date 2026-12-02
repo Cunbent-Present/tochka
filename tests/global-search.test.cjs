@@ -26,9 +26,11 @@ test('the generated public index omits contacts and deduplicates overlapping fil
     const raw = fs.readFileSync(path.join(dir, 'search-index.json'), 'utf8');
     const payload = JSON.parse(raw);
     assert.equal(result.places, 2);
-    assert.equal(payload.version, 2);
+    assert.equal(payload.version, 3);
     assert.equal(payload.places.filter(p => p[0] === 'n1').length, 1);
     assert.equal(globalSearch.prepare(payload, { beauty: { name: 'Салон красоты', syn: [] } }).places.find(p => p.id === 'n1').siteStatus, 'Сайт не найден при проверке');
+    assert.equal(payload.places.find(p => p[0] === 'n1')[9], 1);
+    assert.equal(payload.places.find(p => p[0] === 'n2')[9], 0);
     assert.ok(payload.cities.some(c => c[0] === 'Москва'));
     assert.ok(!raw.includes('secret@example.org'));
     assert.ok(!raw.includes('+7 999'));
@@ -39,6 +41,25 @@ test('the generated public index omits contacts and deduplicates overlapping fil
     fs.rmdirSync(path.join(dir, 'checks'));
     fs.rmdirSync(dir);
   }
+});
+
+test('фильтры действуют до ограничения выдачи, а счётчик показывает все заведения', () => {
+  const categories = { beauty: { name: 'Салон красоты', syn: [] }, barber: { name: 'Барбершоп', syn: [] } };
+  const rows = Array.from({ length: 15 }, (_, i) => [
+    `n${i}`, `Луна ${i}`, 55.75, i % 2 ? 49.12 : 37.61,
+    i % 2 ? 'Казань' : 'Москва', '', 'ru-ta', i === 13 ? 'barber' : 'beauty',
+    i === 11 ? 2 : 7, i === 9 ? 0 : 1
+  ]);
+  const index = globalSearch.prepare({ version: 3, places: rows,
+    cities: [['Москва', 55.75, 37.61, '', 100], ['Казань', 55.75, 49.12, '', 80]] }, categories);
+  const all = globalSearch.searchResults(index, 'Луна', categories, search.score, null);
+  assert.equal(all.totalPlaces, 15);
+  assert.equal(all.results.filter(x => x.type === 'place').length, 12);
+  const filtered = globalSearch.searchResults(index, 'Луна', categories, search.score, null,
+    { category: 'beauty', city: 'Казань', noSite: true, hasContact: true });
+  assert.equal(filtered.totalPlaces, 4);
+  assert.ok(filtered.results.filter(x => x.type === 'place').every(x =>
+    x.place.city === 'Казань' && x.place.cat === 'beauty' && x.place.siteCode !== 2 && x.place.hasContact));
 });
 
 test('единая выдача различает одноимённые заведения и предлагает адрес', () => {

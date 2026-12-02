@@ -128,8 +128,13 @@ a:hover > .dl-ico .dl-tray,a:focus-visible > .dl-ico .dl-tray{animation-duration
 .search input:focus{outline:none;border-color:var(--accent)}
 .search svg{position:absolute;left:13px;top:13px;width:20px;height:20px;stroke:var(--muted)}
 .search .clear{position:absolute;right:7px;top:7px;width:32px;height:32px;border:0;background:transparent;color:var(--muted);border-radius:8px;font-size:20px}
-.global-results{display:grid;gap:3px;max-height:min(48vh,430px);overflow:auto;padding:8px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:var(--deep)}
+.global-results{display:grid;gap:3px;max-height:min(62vh,580px);overflow:auto;padding:8px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:var(--deep)}
 .global-results[hidden]{display:none}
+.global-filters{position:sticky;top:-8px;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px;padding:5px 6px 9px;background:var(--panel);border-bottom:1px solid var(--line)}
+.global-filters select,.global-filters input[type=search]{min-width:0;width:100%;min-height:36px;border:1px solid var(--line);border-radius:9px;background:var(--soft);color:var(--fg);padding:5px 8px;font:inherit;font-size:13px}
+.global-filters label{display:flex;align-items:center;gap:6px;font-size:12px;line-height:1.25;cursor:pointer}
+.global-filters label input{accent-color:var(--accent);width:16px;height:16px;flex:none}
+.global-results .global-filters #globalReset{grid-column:1/-1;width:auto;justify-self:start;padding:3px 0;color:var(--accent);font-size:12px;font-weight:600}
 .global-results .group{padding:6px 8px 3px;color:var(--muted);font-size:12px;font-weight:700}
 .global-results button{width:100%;padding:8px;border:0;border-radius:9px;background:transparent;color:var(--fg);text-align:left;font:inherit;cursor:pointer}
 .global-results button:hover,.global-results button:focus-visible{background:var(--soft)}

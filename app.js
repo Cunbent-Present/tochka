@@ -1426,22 +1426,35 @@ $('#clear').onclick = () => { $('#q').value = ''; applyFilter(); };
 
 let globalTimer, globalSequence = 0, globalMatches = [];
 const globalBox = $('#globalResults');
+const globalList = $('#globalResultsList');
+const globalFilters = { category: 'all', city: '', noSite: false, hasContact: false };
+let globalCitiesReady = false;
+$('#globalCategory').innerHTML = '<option value="all">Все категории</option>' +
+  Object.entries(CATS).map(([key, value]) => `<option value="${esc(key)}">${esc(value.name)}</option>`).join('');
 const globalLocation = (index, p) => p.city || TochkaGlobalSearch.nearestCity(index, p.lat, p.lon, 30)?.name ||
   [...dbRegions, ...dbIndex].find(x => x.slug === p.slug)?.name || 'Место не уточнено';
-function hideGlobalResults() { globalSequence++; globalMatches = []; globalBox.hidden = true; globalBox.innerHTML = ''; }
+function hideGlobalResults() { globalSequence++; globalMatches = []; globalBox.hidden = true; globalList.innerHTML = ''; }
 async function showGlobalResults() {
   const q = $('#q').value.trim(), my = ++globalSequence;
   if (q.length < 2) return hideGlobalResults();
   globalBox.hidden = false;
-  globalBox.innerHTML = '<span class="group">Ищу по всей собранной базе…</span>';
+  globalList.innerHTML = '<span class="group">Ищу по всей собранной базе…</span>';
   try {
     const index = await loadGlobalIndex();
     if (my !== globalSequence || q !== $('#q').value.trim()) return;
+    if (!globalCitiesReady) {
+      const names = [...new Set(index.cities.map(city => city.name))].sort((a, b) => a.localeCompare(b, 'ru'));
+      $('#globalCityChoices').innerHTML = names.map(name => `<option value="${esc(name)}"></option>`).join('');
+      globalCitiesReady = true;
+    }
+    $('#globalHasContact').disabled = index.version < 3;
+    $('#globalHasContact').title = index.version < 3 ? 'Подождите обновления базы поиска' : '';
     const center = viewCenter();
-    globalMatches = TochkaGlobalSearch.suggestResults(index, q, CATS, TochkaSearch.score,
-      { lat: center.lat, lon: center.lng }, 12);
-    globalBox.innerHTML = globalMatches.length ? `<span class="group">Результаты по всей базе · ${globalMatches.length}</span>`
-      + globalMatches.map((result, i) => {
+    const search = TochkaGlobalSearch.searchResults(index, q, CATS, TochkaSearch.score,
+      { lat: center.lat, lon: center.lng }, globalFilters, 12);
+    globalMatches = search.results;
+    globalList.innerHTML = `<span class="group">${q.length >= 3 ? `Найдено заведений: ${search.totalPlaces.toLocaleString('ru-RU')}` : 'Для поиска заведений введите ещё символ'}${globalMatches.length ? ` · показаны первые ${globalMatches.length} результатов` : ''}</span>`
+      + (globalMatches.length ? globalMatches.map((result, i) => {
         if (result.type === 'city') return `<button type="button" class="global-result" data-global-result="${i}"><span class="global-type">Город</span><span class="global-result-main"><b>${esc(result.city.name)}</b><small>${esc(result.city.region || 'Перейти к городу')}</small></span></button>`;
         if (result.type === 'address') {
           const a = result.address;
@@ -1449,11 +1462,22 @@ async function showGlobalResults() {
         }
         const p = result.place;
         return `<button type="button" class="global-result" data-global-result="${i}"><span class="global-type">${esc(CATS[p.cat]?.name || 'Заведение')}</span><span class="global-result-main"><b>${esc(p.name)}</b><small>${esc([globalLocation(index, p), p.addr].filter(Boolean).join(' · '))}</small><small class="global-site">${esc(p.siteStatus)}</small></span></button>`;
-      }).join('') : '<span class="group">В собранной базе совпадений нет</span>';
+      }).join('') : '<span class="group">По этим условиям совпадений нет. Измени запрос или фильтры.</span>');
   } catch {
-    if (my === globalSequence) globalBox.innerHTML = '<span class="group">Общий поиск пока недоступен. Поиск рядом работает.</span>';
+    if (my === globalSequence) globalList.innerHTML = '<span class="group">Общий поиск пока недоступен. Поиск рядом работает.</span>';
   }
 }
+function updateGlobalFilters() { clearTimeout(globalTimer); showGlobalResults(); }
+$('#globalCategory').onchange = e => { globalFilters.category = e.target.value; updateGlobalFilters(); };
+$('#globalCityFilter').oninput = e => { globalFilters.city = e.target.value.trim(); clearTimeout(globalTimer); globalTimer = setTimeout(showGlobalResults, 220); };
+$('#globalNoSite').onchange = e => { globalFilters.noSite = e.target.checked; updateGlobalFilters(); };
+$('#globalHasContact').onchange = e => { globalFilters.hasContact = e.target.checked; updateGlobalFilters(); };
+$('#globalReset').onclick = () => {
+  Object.assign(globalFilters, { category: 'all', city: '', noSite: false, hasContact: false });
+  $('#globalCategory').value = 'all'; $('#globalCityFilter').value = '';
+  $('#globalNoSite').checked = false; $('#globalHasContact').checked = false;
+  updateGlobalFilters();
+};
 $('#q').addEventListener('input', () => {
   clearTimeout(globalTimer);
   if ($('#q').value.trim().length < 2) return hideGlobalResults();
