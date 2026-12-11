@@ -12,8 +12,8 @@
   --st-new-bg:#F1F3F6; --st-new:#6B7280; --st-sent-bg:#DCE8F8; --st-sent:#1E5BB0; --st-reply-bg:#EDE7F8; --st-reply:#5B3F94;
   --st-deal-bg:#DCF2E5; --st-deal:#17693B; --st-ignore-bg:#FFF1D8; --st-ignore:#8B5B05; --st-no-bg:#F8E1DD; --st-no:#9A3524;
   --bar-new:#9CA3AF; --bar-sent:#1E6FD9; --bar-reply:#7A5BB5; --bar-deal:#1F9D55; --bar-ignore:#D89E29; --bar-no:#C2561F;
-  --f-display:"Rubik",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --f-body:"Rubik",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-display:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --tabh:64px; --rail:88px; --panelw:380px;
   color-scheme:light;
 }
