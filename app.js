@@ -44,8 +44,8 @@ const STYLE_RASTER = {
 const THEME_KEY = 'tochka-theme';
 const sysDark = matchMedia('(prefers-color-scheme: dark)');
 // по умолчанию светлая тема (как у карт); «Авто» — только если человек сам её выбрал в Профиле
-let themeMode = (() => { try { const t = localStorage.getItem(THEME_KEY); return t === 'dark' || t === 'navy' || t === 'auto' ? t : 'light'; } catch { return 'light'; } })();
-const computeDark = () => themeMode === 'dark' || themeMode === 'navy' || (themeMode === 'auto' && sysDark.matches);
+let themeMode = (() => { try { const t = localStorage.getItem(THEME_KEY); return t === 'navy' ? 'dark' : t === 'dark' || t === 'auto' ? t : 'light'; } catch { return 'light'; } })();
+const computeDark = () => themeMode === 'dark' || (themeMode === 'auto' && sysDark.matches);
 let DARK = computeDark();
 const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -562,7 +562,8 @@ function setupLayers() {
 }
 onMap('style.load', setupLayers);
 function setTheme(mode) {
-  document.documentElement.dataset.palette=mode==='navy'?'navy':'';
+  if (mode === 'navy') mode = 'dark';
+  document.documentElement.dataset.palette='';
   themeMode = mode;
   try { localStorage.setItem(THEME_KEY, mode); } catch {}
   if (mode === 'auto') document.documentElement.removeAttribute('data-theme');

@@ -18,15 +18,15 @@ function workspaceSync(){
  $('#workspaceDeals').textContent=crmStats.deals;
  $('#membershipState').textContent=acct?.admin?'Администратор':acct?.state==='active'?'Активна':acct?.state==='trial'?'Пробный доступ':'Подписка';
  if(!session)$('#pProSub').textContent='Контакты и инструменты откроются после входа.';
- $('#workspaceTheme').setAttribute('aria-label',DARK?'Включить светлую тему':'Включить тёмно-синюю тему');
+ $('#workspaceTheme').setAttribute('aria-label',DARK?'Включить светлую тему':'Включить тёмную тему');
 }
 renderProfile=function(){workspaceBaseRenderProfile();workspaceSync()};
 const workspaceBaseGo=go;
 go=function(v){const previous=current;workspaceBaseGo(v);$('#app').scrollTop=0;if(previous!==v&&v==='v-prof')$('.account-scroll').scrollTop=0;workspaceSync()};
 const workspaceBaseRestyle=restyleMap;
-restyleMap=function(){workspaceBaseRestyle();document.documentElement.setAttribute('data-theme',DARK?'dark':'light');document.documentElement.dataset.palette=themeMode==='navy'?'navy':'';workspaceSync()};
+restyleMap=function(){workspaceBaseRestyle();document.documentElement.setAttribute('data-theme',DARK?'dark':'light');document.documentElement.dataset.palette='';workspaceSync()};
 document.documentElement.setAttribute('data-theme',DARK?'dark':'light');
-document.documentElement.dataset.palette=themeMode==='navy'?'navy':'';
+document.documentElement.dataset.palette='';
 $('#workspaceName').value=workspacePerson.name||'';
 $('#workspaceCity').innerHTML=CITIES.map(([name])=>`<option>${esc(name)}</option>`).join('');
 $('#workspaceCity').value=CITIES.some(([n])=>n===workspacePerson.city)?workspacePerson.city:'Москва';
@@ -57,7 +57,7 @@ $('#workspaceProfileForm').addEventListener('submit',e=>{
  if(changed){const place=CITIES.find(([n])=>n===city);if(place)flyToCity(place[1],place[2]);}
  workspaceSync();workspaceSaveState(true);toast('Профиль сохранён на этом устройстве');
 });
-$('#workspaceProfile').onclick=()=>go('v-prof');$('#workspaceTheme').onclick=()=>{setTheme(DARK?'light':'navy');workspaceSync()};
+$('#workspaceProfile').onclick=()=>go('v-prof');$('#workspaceTheme').onclick=()=>{setTheme(DARK?'light':'dark');workspaceSync()};
 $('#theme').addEventListener('click',()=>workspaceSync());
 document.querySelectorAll('[data-open-map]').forEach(b=>b.onclick=()=>go('v-map'));
 $('#workspaceClients').onclick=()=>go('v-crm');

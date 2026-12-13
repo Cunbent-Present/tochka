@@ -1,0 +1,48 @@
+/* A lighter charcoal palette for the application dark theme. */
+:root[data-theme=dark] {
+  --bg:#303236;
+  --panel:#3b3e43;
+  --soft:#484c52;
+  --fg:#f7f8fa;
+  --muted:#c2c8d0;
+  --line:#626970;
+  --accent:#a8c9ff;
+  --card-side:#292c30;
+  --button-side:#292c30;
+  --deep:0 2px 10px #17191c30;
+  --crm-surface:#3b3e43;
+  --crm-elevated:#45494e;
+  --crm-highlight:#ffffff0d;
+  --crm-shadow:#16191c25;
+  --btn-main:#8ebaff;
+  --btn-main-hover:#a9cbff;
+  --btn-bg:#4b5056;
+  --btn-hover:#596069;
+  --btn-border:#717982;
+  --btn-text:#f7f8fa;
+  --btn-saved:#345544;
+  --btn-saved-text:#d4f3df;
+  --btn-saved-border:#5e8d70;
+  color-scheme:dark;
+}
+:root[data-theme=dark] .workspace-header,
+:root[data-theme=dark] .tabbar {background:#393c40;border-color:var(--line)}
+:root[data-theme=dark] .account-scroll {background:var(--bg)}
+:root[data-theme=dark] .account-card {background:var(--panel);border-color:var(--line);box-shadow:0 2px 10px #17191c24}
+:root[data-theme=dark] .workspace-avatar,
+:root[data-theme=dark] .profile-avatar {background:#4c5157;border-color:var(--line);color:var(--fg);box-shadow:none}
+:root[data-theme=dark] .membership-card {background:#41454b;border-color:#727b85;color:var(--fg);box-shadow:0 3px 12px #17191c35}
+:root[data-theme=dark] .membership-card h2,
+:root[data-theme=dark] .membership-art strong {color:var(--fg);text-shadow:none}
+:root[data-theme=dark] .membership-card>p,
+:root[data-theme=dark] .membership-status,
+:root[data-theme=dark] .crm .sec h3 {color:var(--muted)}
+:root[data-theme=dark] .account-card .seg button[aria-pressed=true] {background:#686f77;color:#fff;border-color:#89929d;box-shadow:none}
+:root[data-theme=dark] .crm :is(.sec,.kpi,.tcard,.note) {
+  background:var(--panel);
+  border-color:var(--line);
+  box-shadow:0 2px 10px var(--crm-shadow);
+}
+:root[data-theme=dark] .crm .tcard:hover {box-shadow:0 5px 15px var(--crm-shadow)}
+:root[data-theme=dark] .v-head {background:var(--bg)}
+:root[data-theme=dark] body :is(.btn.pri,.rail-dl) {color:#172a40!important}
