@@ -10,4 +10,7 @@
 .admin-leads-card>a.small{color:var(--accent);text-underline-offset:3px}
 .chip.adminlead{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .chip.adminlead[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.admin-leads-entry{width:100%;display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--fg);padding:14px 16px;margin:0 0 18px;font:inherit;cursor:pointer}
+.admin-leads-entry b{display:block;font-size:14px}.admin-leads-entry small{display:block;margin-top:4px;color:var(--muted);font-size:11px;line-height:1.5}.admin-leads-entry>span:last-child{font-size:24px;color:var(--accent)}
+.admin-leads-entry:hover{border-color:var(--accent)}.admin-leads-entry:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 @media(max-width:600px){.admin-leads-card .pi{align-items:start;flex-wrap:wrap}.admin-leads-card .pi .seg{justify-content:start;width:100%}}

@@ -891,6 +891,7 @@ function syncAdminLeadControls() {
   const reset = adminLeadsOn && !allowed;
   if (reset) adminLeadsOn = false;
   $('#adminLeadCard').hidden = !allowed;
+  $('#pAdminLeads').hidden = !allowed;
   $('#swAdminLeads').setAttribute('aria-checked', String(adminLeadsOn));
   $('#adminLeadState').textContent = adminLeadsOn ? 'Включено' : 'Выключено';
   $('#adminLeadShow').disabled = !adminLeadsOn;
@@ -1569,6 +1570,8 @@ $('#adminLeadModes').onclick = e => {
   if (adminLeadsOn) applyFilter();
 };
 $('#adminLeadShow').onclick = () => { if (adminLeadsActive()) go('v-list'); };
+$('#pAdminLeads').onclick = () => setAdminLeadMode(true);
+$('#admOpenLeads').onclick = () => { if (!adminLeadsAllowed()) return; closeAdmin(); setAdminLeadMode(true); };
 function fitTo(list) {
   if (list.length === 1) { map.flyTo({ center: [list[0].lon, list[0].lat], zoom: 16, essential: true }); return; }
   const b = new maplibregl.LngLatBounds();
