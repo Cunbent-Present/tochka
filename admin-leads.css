@@ -1,0 +1,13 @@
+.admin-leads-card{display:grid;gap:14px;border-color:color-mix(in srgb,var(--accent) 35%,var(--line));background:radial-gradient(circle at 95% 0%,color-mix(in srgb,var(--accent) 12%,transparent),transparent 42%),var(--panel)}
+.admin-leads-card .card-heading{margin:0;align-items:start}
+.admin-leads-card .card-heading h2{max-width:470px}
+.admin-leads-card .card-heading .small{border:1px solid var(--line);border-radius:999px;padding:5px 9px;white-space:nowrap}
+.admin-leads-card>p.small{line-height:1.65;margin:0}
+.admin-leads-card .pi{border-top:1px solid var(--line);padding:13px 0 0;gap:16px}
+.admin-leads-card .pi .seg{display:flex;flex-wrap:wrap;justify-content:end}
+.admin-leads-card #adminLeadCount{color:var(--accent);font-weight:650}
+.admin-leads-card #adminLeadShow{justify-self:start}
+.admin-leads-card>a.small{color:var(--accent);text-underline-offset:3px}
+.chip.adminlead{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.chip.adminlead[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+@media(max-width:600px){.admin-leads-card .pi{align-items:start;flex-wrap:wrap}.admin-leads-card .pi .seg{justify-content:start;width:100%}}

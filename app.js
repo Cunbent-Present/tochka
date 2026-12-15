@@ -883,6 +883,23 @@ const PRIVATE_KEY = 'tochka-admin-private-view';
 let privateView = (() => { try { return sessionStorage.getItem(PRIVATE_KEY) === '1'; } catch { return false; } })();
 let adminVerified = false;
 const privateModeOn = () => privateView && !!session && authOn();
+let adminLeadsOn = false, adminLeadsSocial = 'both';
+const adminLeadsAllowed = () => adminVerified && !!session && authOn() && !privateModeOn();
+const adminLeadsActive = () => adminLeadsAllowed() && adminLeadsOn;
+function syncAdminLeadControls() {
+  const allowed = adminLeadsAllowed();
+  const reset = adminLeadsOn && !allowed;
+  if (reset) adminLeadsOn = false;
+  $('#adminLeadCard').hidden = !allowed;
+  $('#swAdminLeads').setAttribute('aria-checked', String(adminLeadsOn));
+  $('#adminLeadState').textContent = adminLeadsOn ? 'Включено' : 'Выключено';
+  $('#adminLeadShow').disabled = !adminLeadsOn;
+  document.querySelectorAll('#adminLeadModes [data-social]').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.social === adminLeadsSocial)));
+  const chip = document.querySelector('.chip.adminlead');
+  if (chip) { chip.hidden = !allowed; chip.setAttribute('aria-pressed', String(adminLeadsOn)); }
+  if (reset) try { applyFilter(); } catch { /* до первого построения карты */ }
+}
 const privateModeMessage = () => toast('Сначала выключите скрытый режим в профиле', 2600);
 const privateMask = (kind = 'contact') => `<span class="privacy-mask privacy-mask--${kind}" role="img" aria-label="Скрыто"></span>`;
 const isPro = () => !authOn() || !!(session && acct && (acct.admin || (acct.state !== 'expired' && acct.until > Date.now())));
@@ -931,7 +948,7 @@ function saveSession(d) {
   if (session?.user?.id !== d.user.id) {
     for (const p of places.values()) relockProtectedPlace(p);
     for (const p of Object.values(favs)) relockProtectedPlace(p);
-    adminVerified = false; privateView = false;
+    adminVerified = false; privateView = false; adminLeadsOn = false;
     try { sessionStorage.removeItem(PRIVATE_KEY); } catch {}
   }
   session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Date.now() + (d.expires_in || 3600) * 1000,
@@ -1141,6 +1158,7 @@ function setPrivateMode(on) {
   try { if (on) sessionStorage.setItem(PRIVATE_KEY, '1'); else sessionStorage.removeItem(PRIVATE_KEY); } catch {}
   if (on) { closeMsg(); closeAdd(); stopAdd(); closeAdmin(); closePro(); }
   syncPrivateMode();
+  syncAdminLeadControls();
   toast(on ? 'Контакты скрыты только на вашем экране' : 'Контакты снова видны', 2800);
 }
 $('#swPrivate').onclick = () => setPrivateMode(!privateModeOn());
@@ -1156,6 +1174,7 @@ function applyAccess() {
   document.documentElement.classList.toggle('is-pro', authOn() && isPro());
   updateDraftEmailsAccess();
   syncPrivateMode();
+  syncAdminLeadControls();
   if (!authOn() || isPro()) hideGate();
   else if (session && gateStep) showGate('pay');   // вошёл, но пробный период уже закончился
   try { if (current === 'v-crm') renderCrm(); if (current === 'v-prof') renderProfile(); } catch { /* вкладки ещё не готовы — при запуске */ }
@@ -1408,6 +1427,7 @@ function matches(p, q) {
   if (favOnly && !favs[p.id]) return false;
   if (cat !== 'all' && p.cat !== cat) return false;
   if (noSite && siteKind(p) === 'own') return false;
+  if (adminLeadsActive() && !TochkaAdminLeads.matches(p, lead(p), adminLeadsSocial)) return false;
   if (!q) return true;
   const c = CATS[p.cat];
   const hay = norm([p.name, p.addr, p.city, p.operator, c.name, ...c.syn].join(' ')).replace(/[,.]/g, ' ');
@@ -1417,6 +1437,9 @@ function applyFilter() {
   const q = norm($('#q').value.trim()).replace(/[,.]/g, ' ');
   $('#clear').hidden = !q;
   visible = [...places.values()].filter(p => matches(p, q));
+  $('#adminLeadCount').textContent = adminLeadsActive()
+    ? `${visible.length} ${plural(visible.length, ['кандидат', 'кандидата', 'кандидатов'])} среди загруженных заведений`
+    : 'Выберите город и включите режим, чтобы увидеть кандидатов.';
   pushData();
   if (sel && !visible.find(p => p.id === sel)) closeCard();
   drawList();
@@ -1436,6 +1459,7 @@ const globalLocation = (index, p) => p.city || TochkaGlobalSearch.nearestCity(in
   [...dbRegions, ...dbIndex].find(x => x.slug === p.slug)?.name || 'Место не уточнено';
 function hideGlobalResults() { globalSequence++; globalMatches = []; globalBox.hidden = true; globalList.innerHTML = ''; }
 async function showGlobalResults() {
+  if (adminLeadsActive()) return hideGlobalResults();
   const q = $('#q').value.trim(), my = ++globalSequence;
   if (q.length < 2) return hideGlobalResults();
   globalBox.hidden = false;
@@ -1512,13 +1536,39 @@ const pickCat = k => b => { cat = k; catChips.forEach(x => x.setAttribute('aria-
 catChips.push(chip('Все', null, true, pickCat('all')));
 for (const [k, v] of Object.entries(CATS)) catChips.push(chip(v.name, k, false, pickCat(k)));
 const sep = document.createElement('span'); sep.className = 'chip-sep'; chips.appendChild(sep);
-chip('Предположительно без сайта', null, false, b => { noSite = !noSite; b.setAttribute('aria-pressed', noSite); applyFilter(); }, 'nosite');
-chip('★ Избранное', null, false, b => {
+const noSiteChip = chip('Предположительно без сайта', null, false, b => { noSite = !noSite; b.setAttribute('aria-pressed', noSite); applyFilter(); }, 'nosite');
+const favChip = chip('★ Избранное', null, false, b => {
   favOnly = !favOnly; b.setAttribute('aria-pressed', favOnly);
   if (favOnly && !Object.keys(favs).length) toast('Пока пусто: нажмите ☆ в карточке заведения');
   applyFilter();
   if (favOnly && visible.length && innerWidth > 760) fitTo(visible);
 }, 'favchip');
+const adminLeadChip = chip('🔒 Лучшие · VK + Instagram', null, false, () => setAdminLeadMode(!adminLeadsOn), 'adminlead');
+adminLeadChip.hidden = !adminLeadsAllowed();
+function setAdminLeadMode(on) {
+  if (on && !adminLeadsAllowed()) return;
+  adminLeadsOn = !!on;
+  if (on) {
+    cat = 'all'; catChips.forEach(b => b.setAttribute('aria-pressed', String(b === catChips[0])));
+    noSite = false; noSiteChip.setAttribute('aria-pressed', 'false');
+    favOnly = false; favChip.setAttribute('aria-pressed', 'false');
+    contactedOnly = false; sortMode = 'lead';
+    $('#q').value = ''; hideGlobalResults();
+  }
+  syncAdminLeadControls();
+  applyFilter();
+  if (on) go('v-list');
+}
+$('#swAdminLeads').onclick = () => setAdminLeadMode(!adminLeadsOn);
+$('#adminLeadModes').onclick = e => {
+  const b = e.target.closest('[data-social]');
+  if (!b || !adminLeadsAllowed()) return;
+  adminLeadsSocial = b.dataset.social === 'either' ? 'either' : 'both';
+  adminLeadChip.textContent = adminLeadsSocial === 'both' ? '🔒 Лучшие · VK + Instagram' : '🔒 Лучшие · VK / Instagram';
+  syncAdminLeadControls();
+  if (adminLeadsOn) applyFilter();
+};
+$('#adminLeadShow').onclick = () => { if (adminLeadsActive()) go('v-list'); };
 function fitTo(list) {
   if (list.length === 1) { map.flyTo({ center: [list[0].lon, list[0].lat], zoom: 16, essential: true }); return; }
   const b = new maplibregl.LngLatBounds();
@@ -1555,7 +1605,8 @@ function bindItems(root) {
   });
 }
 function emptyText() {
-  return favOnly ? 'В избранном пока ничего нет. Откройте заведение и нажмите ☆ рядом с названием.'
+  return adminLeadsActive() ? 'Среди загруженных заведений подходящих пока нет. Выберите другой город или режим соцсетей.'
+    : favOnly ? 'В избранном пока ничего нет. Откройте заведение и нажмите ☆ рядом с названием.'
     : viewZoom() < MIN_LOAD_ZOOM ? 'Приблизьте карту или выберите город, чтобы загрузить заведения.'
     : 'Здесь ничего не нашлось. Выберите другой город или измените поиск.';
 }
@@ -1566,10 +1617,12 @@ const emptyHtml = text => `<div class="empty"><svg class="empty-ico" viewBox="0 
 function drawList() {
   const c = viewCenter(), cc = [c.lat, c.lng];
   const contactedPlaceIds = new Set(notes.filter(n => n.pid != null && ['sent', 'reply', 'deal', 'ignore', 'no'].includes(n.s)).map(n => String(n.pid)));
-  const src = favOnly ? visible : visibleInView();
+  const src = favOnly || adminLeadsActive() ? visible : visibleInView();
+  const adminVisibleIds = adminLeadsActive() ? new Set(visible.map(p => String(p.id))) : null;
   const contactedPlaces = new Map();
   notes.forEach(n => {
     if (!contactedPlaceIds.has(String(n.pid))) return;
+    if (adminVisibleIds && !adminVisibleIds.has(String(n.pid))) return;
     const p = places.get(n.pid) || n.place;
     if (!p || !p.id || !Number.isFinite(Number(p.lat)) || !Number.isFinite(Number(p.lon))) return;
     contactedPlaces.set(String(n.pid), p);
@@ -1584,7 +1637,7 @@ function drawList() {
   const countText = listSource.length > rows.length ? `Показаны ${rows.length} из ${listSource.length.toLocaleString('ru-RU')}` : `${rows.length}`;
   if (current === 'v-list') {
     const L = $('#list');
-    L.innerHTML = `<div class="list-head"><div><b>${contactedOnly ? 'Уже написал' : favOnly ? 'Избранное' : 'Рядом'}: ${countText}</b><div class="small">${contactedOnly ? 'Отмечено в блокноте' : `${loading ? 'База района ещё загружается · ' : ''}загружено ${places.size.toLocaleString('ru-RU')}`}</div></div>
+    L.innerHTML = `<div class="list-head"><div><b>${contactedOnly ? 'Уже написал' : adminLeadsActive() ? (adminLeadsSocial === 'both' ? 'Лучшие · VK и Instagram' : 'Лучшие · VK или Instagram') : favOnly ? 'Избранное' : 'Рядом'}: ${countText}</b><div class="small">${adminLeadsActive() ? 'Высокий потенциал · среди загруженных заведений · ссылки проверяйте вручную' : contactedOnly ? 'Отмечено в блокноте' : `${loading ? 'База района ещё загружается · ' : ''}загружено ${places.size.toLocaleString('ru-RU')}`}</div></div>
       <div class="list-head-actions"><div class="seg" role="group" aria-label="Показать заведения">
         <button type="button" data-contacted="all" aria-pressed="${!contactedOnly}">Все</button>
         <button type="button" data-contacted="yes" aria-pressed="${contactedOnly}">Уже написал · ${contactedPlaces.size}</button>
@@ -1601,7 +1654,7 @@ function drawList() {
 // шторка без выбранного заведения: «Рядом» со сводкой
 function drawNear(rows, total, contactedPlaceIds) {
   const noSiteN = rows.filter(r => lead(r.p).kind !== 'own').length;
-  $('#card').innerHTML = `<div class="near-h"><b>${favOnly ? 'Избранное' : 'Рядом'}</b>
+  $('#card').innerHTML = `<div class="near-h"><b>${adminLeadsActive() ? 'Лучшие клиенты' : favOnly ? 'Избранное' : 'Рядом'}</b>
     <div class="small">${rows.length ? `${total > rows.length ? `Показаны ${rows.length} из ${total.toLocaleString('ru-RU')}` : `${rows.length} ${plural(rows.length, ['заведение', 'заведения', 'заведений'])}`} · ${noSiteN} без своего сайта${loading ? ' · база ещё загружается' : ''}` : loading ? 'Загружаю заведения…' : emptyText()}</div></div>`
     + (rows.length ? rows.slice(0, 60).map(row => itemHtml(row, contactedPlaceIds)).join('') : loading ? skeleton(3) : '');
   bindItems($('#card'));
