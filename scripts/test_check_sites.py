@@ -43,6 +43,15 @@ class SiteChecks(unittest.TestCase):
         tags['addr:housenumber'] = '8'
         self.assertFalse(check.page_matches(page, 'Studio.Lime', '', 'санкт', tags, require_identity=True))
 
+    def test_minisite_uses_nearby_yandex_coordinates_when_phone_differs(self):
+        page = ('Шпалентор — кафе в Санкт-Петербурге. Меню. '
+                '<a href="https://yandex.ru/maps?ll=30.390753%2C59.940922&amp;mode=routes">Как доехать</a>')
+        tags = {'amenity': 'cafe'}
+        self.assertTrue(check.page_matches(page, 'Шпалентор', '+7 911 721-23-23', 'санкт', tags,
+                                           require_identity=True, coords=(59.941079, 30.390677)))
+        self.assertFalse(check.page_matches(page, 'Шпалентор', '+7 911 721-23-23', 'санкт', tags,
+                                            require_identity=True, coords=(59.951079, 30.390677)))
+
     def test_new_minisite_check_revisits_recent_negative_result_once(self):
         with tempfile.TemporaryDirectory() as folder:
             data = Path(folder)

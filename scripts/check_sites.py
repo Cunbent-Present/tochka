@@ -20,6 +20,7 @@
 """
 import json
 import html
+import math
 import os
 import re
 import socket
@@ -147,7 +148,27 @@ def town_of(tags, region_town):
     return stem(tags.get("addr:city", "")) or region_town
 
 
-def page_matches(text, name, phone, town, tags=None, require_identity=False):
+def minisite_near(text, coords, max_distance_m=150):
+    """Сверяет координаты карточки Яндекс Бизнеса с точкой заведения в OSM."""
+    if not coords:
+        return False
+    lat, lon = coords
+    for link in re.findall(r'href=["\'](https?://(?:www\.)?yandex\.ru/maps[^"\']+)', html.unescape(text), re.I):
+        try:
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)
+            site_lon, site_lat = map(float, query.get('ll', [''])[0].split(','))
+            if not (-90 <= site_lat <= 90 and -180 <= site_lon <= 180):
+                continue
+            north = math.radians(site_lat - lat)
+            east = math.radians(site_lon - lon) * math.cos(math.radians(lat))
+            if 6371000 * math.hypot(north, east) <= max_distance_m:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
+def page_matches(text, name, phone, town, tags=None, require_identity=False, coords=None):
     """Совпадение полного телефона или названия, сферы бизнеса и города."""
     t = html.unescape(text).lower().replace("ё", "е")
     phones = {re.sub(r"\D", "", p)[-10:] for p in re.split(r"[;,]", phone or "")}
@@ -162,10 +183,12 @@ def page_matches(text, name, phone, town, tags=None, require_identity=False):
         tags = tags or {}
         street = (tags.get("addr:street") or "").lower().replace("ё", "е")
         house = (tags.get("addr:housenumber") or "").lower()
-        if not basic_match or not street or not house:
+        if not basic_match:
             return False
-        # Совпадение номера отдельно от улицы слишком слабое; ищем их рядом.
-        return bool(re.search(re.escape(street) + r".{0,60}?\b" + re.escape(house) + r"\b", t, re.S))
+        if street and house:
+            # Совпадение номера отдельно от улицы слишком слабое; ищем их рядом.
+            return bool(re.search(re.escape(street) + r".{0,60}?\b" + re.escape(house) + r"\b", t, re.S))
+        return minisite_near(text, coords)
     return basic_match
 
 
@@ -178,7 +201,7 @@ def fetch_page(url, timeout=8):
     return r.geturl(), raw.decode("utf-8", errors="ignore")
 
 
-def check_domain(name, phone, town, tags=None, detailed=False):
+def check_domain(name, phone, town, tags=None, detailed=False, coords=None):
     """Сетевые ошибки сохраняем отдельно от завершённого поиска без совпадений."""
     domains = domain_candidates(name) + minisite_candidates(name, phone, tags)
     completed = 0
@@ -201,7 +224,7 @@ def check_domain(name, phone, town, tags=None, detailed=False):
                 continue
             completed += 1
             minisite = dom.endswith(".clients.site")
-            if text and not PARKED.search(text[:20000]) and kind_of(final) == "own" and page_matches(text, name, phone, town, tags, require_identity=minisite):
+            if text and not PARKED.search(text[:20000]) and kind_of(final) == "own" and page_matches(text, name, phone, town, tags, require_identity=minisite, coords=coords):
                 return {"url": final, "complete": True, "how": "c" if minisite else "d"} if detailed else final
             break   # домен ответил, но это не их сайт — http уже не пробуем
     return {"url": "", "complete": bool(domains) and completed == len(domains)} if detailed else ""
@@ -360,9 +383,10 @@ def main():
         links = checks.setdefault("_links", {})   # {id: ["ok" | "dead" | "unknown", дата, проверенный URL]}
         vk_candidates = checks.setdefault("_vk_candidates", {})  # {id: {d, items}} — возможные сообщества, не подтверждённые совпадения
         todo, link_todo = [], []
-        tags_by_id = {}
+        tags_by_id, coords_by_id = {}, {}
         for pid, _lat, _lon, t in rows:
             tags_by_id[pid] = t
+            coords_by_id[pid] = (_lat, _lon)
             name = t.get("name", "")
             phone = (contacts.get(pid) or ("", ""))[0] or t.get("phone") or t.get("contact:phone") or ""
             phone = "" if phone == "*" else phone
@@ -439,7 +463,8 @@ def main():
         # 2) домен по названию — параллельно, у каждого сайта свой сервер
         rest = [x for x in todo if x[0] not in by_vk or by_vk[x[0]][0] != "own"]
         with ThreadPoolExecutor(max_workers=24) as pool:
-            results = list(pool.map(lambda x: check_domain(x[1], x[2], x[3], tags_by_id[x[0]], detailed=True), rest))
+            results = list(pool.map(lambda x: check_domain(x[1], x[2], x[3], tags_by_id[x[0]], detailed=True,
+                                                    coords=coords_by_id[x[0]]), rest))
         for (pid, name, phone, _town), result in zip(rest, results):
             url = result["url"]
             if url:
