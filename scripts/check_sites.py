@@ -15,7 +15,8 @@
 Результат: data/checks/<регион>.json — {id: [итог, ссылка, дата, как проверяли]}
   итог: "own" — нашли свой сайт, "rec" — онлайн-запись, "none" — сайт не нашли,
         "unknown" — поиск не завершён из-за недоступности источников.
-  как: "d" — домен, "v" — ВКонтакте, "c" — сайт-визитка.
+  как: "d" — домен, "v" — ВКонтакте, "c" — сайт-визитка, "b" — сайт сети от компании.
+  При замене неработающей ссылки пятое поле хранит её исходный адрес из OSM.
 Точка подмешивает это в карточки и в оценку клиента. Данные © участники OpenStreetMap, лицензия ODbL.
 """
 import json
@@ -122,7 +123,7 @@ def minisite_candidates(name, phone, tags=None):
 BEAUTY = re.compile(r"стрижк|барбер|маникюр|педикюр|ногт|парикмахер|окрашиван|салон|бров|ресниц|массаж|спа\b|тату|"
                     r"космет|запис|barber|haircut|manicure|nail|beauty|salon|lash|brow|massage|tattoo|spa\b", re.I)
 BUSINESS = {
-    "cafe": r"кофе|кофейн|кафе|меню|coffee|cafe|menu",
+    "cafe": r"кофе|кофейн|кафе|меню|ресторан|кухн|coffee|cafe|menu",
     "restaurant": r"ресторан|меню|кухн|restaurant|menu",
     "bakery": r"пекар|выпечк|хлеб|булоч|bakery|bread",
     "florist": r"цвет|букет|флорист|flower|florist",
@@ -177,7 +178,11 @@ def page_matches(text, name, phone, town, tags=None, require_identity=False, coo
     if phones & page_phones:
         return True
     words = name_words(name)
-    has_name = bool(words) and (" ".join(words) in t or "".join(translit(w) for w in words) in re.sub(r"[^a-z0-9]", "", t))
+    # Разные апострофы, пробелы и дефисы допустимы, часть чужого слова — нет.
+    def contains_name(parts):
+        pattern = r"[\s.'’‘ʼ&-]*".join(map(re.escape, parts))
+        return bool(pattern and re.search(r"(?<!\w)" + pattern + r"(?!\w)", t))
+    has_name = contains_name(words) or contains_name([translit(w) for w in words])
     basic_match = has_name and bool(business_pattern(tags).search(t)) and bool(town) and town in t
     if require_identity:
         tags = tags or {}
@@ -356,6 +361,19 @@ def push(msg):
         time.sleep(10)
 
 
+def read_json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def site_url(site):
+    return site if not site or re.match(r"^https?://", site, re.I) else "https://" + site
+
+
+def same_site(a, b):
+    return bool(a and b and site_url(a).rstrip("/") == site_url(b).rstrip("/"))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -368,7 +386,7 @@ def main():
     else:
         print("Секрета VK_SERVICE_KEY нет — ВКонтакте не проверяю, только домены.", flush=True)
 
-    regions = {r["slug"]: r.get("name", "") for r in json.load(open(os.path.join(DATA, "index.json"), encoding="utf-8")).get("regions", [])}
+    regions = {r["slug"]: r.get("name", "") for r in read_json(os.path.join(DATA, "index.json")).get("regions", [])}
     files = sorted(f for f in os.listdir(DATA) if f.startswith("ru-") and f.endswith(".json"))
     done_total = found_total = 0
     for fname in files:
@@ -377,41 +395,36 @@ def main():
             break
         slug = fname[:-5]
         path = os.path.join(OUT, fname)
-        checks = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
-        rows = json.load(open(os.path.join(DATA, fname), encoding="utf-8"))
+        checks = read_json(path) if os.path.exists(path) else {}
+        rows = read_json(os.path.join(DATA, fname))
         region_town = stem(regions.get(slug, ""))
         links = checks.setdefault("_links", {})   # {id: ["ok" | "dead" | "unknown", дата, проверенный URL]}
         vk_candidates = checks.setdefault("_vk_candidates", {})  # {id: {d, items}} — возможные сообщества, не подтверждённые совпадения
         todo, link_todo = [], []
         tags_by_id, coords_by_id = {}, {}
+        sources, targets, phones = {}, {}, {}
         for pid, _lat, _lon, t in rows:
             tags_by_id[pid] = t
             coords_by_id[pid] = (_lat, _lon)
-            name = t.get("name", "")
             phone = (contacts.get(pid) or ("", ""))[0] or t.get("phone") or t.get("contact:phone") or ""
-            phone = "" if phone == "*" else phone
+            phones[pid] = "" if phone == "*" else phone
             site = re.split(r"\s*;\s*", next((t[k] for k in SITE_TAGS if t.get(k)), ""))[0]   # несколько через «;» — первый
+            sources[pid] = site_url(site)
             old = checks.get(pid)
-            # Проверяем также сайты, ранее найденные роботом, а не только исходные ссылки OSM.
-            if kind_of(site) != "own" and old and old[0] in ("own", "rec") and old[1]:
-                site = old[1]
-            site_url = site if re.match(r"^https?://", site, re.I) else "https://" + site
             previous = links.get(pid, [])
-            recent = len(previous) >= 3 and previous[2] == site_url and previous[1] > stale and previous[0] != "unknown"
-            old_dead = len(previous) >= 2 and previous[0] == "dead" and (len(previous) < 3 or previous[2] == site_url)
-            known_vk = bool(VK_KEY and pid in vk)
+            # Замена относится только к конкретному старому URL. Свежие правки OSM важнее.
+            if old and old[0] in ("own", "rec") and old[1]:
+                replaced = old[4] if len(old) > 4 else ""
+                if not replaced and len(previous) >= 3 and previous[0] == "dead" and old[2] >= previous[1]:
+                    replaced = previous[2]  # старый формат отчёта
+                if kind_of(site) != "own" or same_site(site, replaced):
+                    if kind_of(site) == "own" and not same_site(site, old[1]):
+                        checks[pid] = old[:4] + [sources[pid]]
+                    site = old[1]
+            target = targets[pid] = site_url(site)
+            recent = len(previous) >= 3 and same_site(previous[2], target) and previous[1] > stale and previous[0] != "unknown"
             if site and kind_of(site) in ("own", "rec") and not recent:
-                link_todo.append((pid, site if re.match(r"^https?://", site, re.I) else "https://" + site))
-            if site and kind_of(site) == "own" and not (old_dead and known_vk):
-                continue          # рабочий сайт уже указан; мёртвый перепроверим по известному ВК
-            # После добавления поиска сайтов-визиток один раз перепроверяем старые отрицательные выводы.
-            new_minisite_check = old and old[0] in ("none", "unknown") and "c" not in (old[3] if len(old) > 3 else "") and bool(minisite_candidates(name, phone, t))
-            if old and old[2] > stale and not new_minisite_check and not (old_dead and known_vk and old[0] not in ("own", "rec")):
-                continue          # проверяли недавно
-            todo.append((pid, name, phone, town_of(t, region_town)))
-        if not todo and not link_todo:
-            continue
-        print(f"{slug}: ищу сайт у {len(todo)}, проверяю ссылки у {len(link_todo)}", flush=True)
+                link_todo.append((pid, target))
 
         # 0) указанные сайты и Taplink — живы ли
         dead = 0
@@ -422,6 +435,28 @@ def main():
                 links[pid] = ["unknown" if ok is None else "ok" if ok else "dead", today, checked_url]
                 dead += ok is False
             print(f"  мёртвых ссылок: {dead}", flush=True)
+
+        # Ищем замену сразу после подтверждённой ошибки, даже без ВК.
+        # Таймаут сам по себе не позволяет заменить сайт.
+        dead_urls = {}
+        for pid, t in tags_by_id.items():
+            target, phone, name = targets[pid], phones[pid], t.get("name", "")
+            link = links.get(pid, [])
+            if len(link) >= 3 and link[0] == "dead" and same_site(link[2], target):
+                dead_urls[pid] = target
+            if pid not in dead_urls and kind_of(target) == "own":
+                continue
+            old = checks.get(pid)
+            if old and old[2] > stale:
+                negative = old[0] in ("none", "unknown")
+                new_minisite = negative and "c" not in (old[3] if len(old) > 3 else "") and minisite_candidates(name, phone, t)
+                retry = pid in dead_urls and (not negative or old[2] < link[1])
+                if not (new_minisite or retry):
+                    continue
+            todo.append((pid, name, phone, town_of(t, region_town)))
+        if not todo and not link_todo:
+            continue
+        print(f"{slug}: ищу сайт у {len(todo)}, проверяю ссылки у {len(link_todo)}", flush=True)
 
         # 1) ВКонтакте: поле «Сайт» у известных сообществ
         by_vk = {}
@@ -435,7 +470,7 @@ def main():
                 if s:
                     first = re.split(r"[\s,;]+", s)[0]
                     k = kind_of(first)
-                    if k in ("own", "rec"):
+                    if k in ("own", "rec") and not same_site(first, dead_urls.get(pid)):
                         by_vk[pid] = [k, first if re.match(r"^https?://", first) else "https://" + first, today, "v"]
 
         # 1б) Поиск возможных сообществ по названию и городу. Кандидаты не считаются подтверждёнными
@@ -482,6 +517,12 @@ def main():
         for pid, v in by_vk.items():
             if v[0] == "own":
                 checks[pid] = v
+
+        for pid in dead_urls:
+            found_site = checks.get(pid)
+            if (found_site and found_site[0] in ("own", "rec") and kind_of(sources[pid]) == "own"
+                    and not same_site(sources[pid], found_site[1])):
+                checks[pid] = found_site[:4] + [sources[pid]]
 
         found = sum(1 for pid, *_ in todo if pid in checks and checks[pid][0] in ("own", "rec") and checks[pid][2] == today)
         done_total += len(todo); found_total += found

@@ -61,6 +61,23 @@ test('фильтры действуют до ограничения выдачи
   assert.ok(filtered.results.filter(x => x.type === 'place').every(x =>
     x.place.city === 'Казань' && x.place.cat === 'beauty' && x.place.siteCode !== 2 && x.place.hasContact));
 });
+test('сайт сети, подтверждённый компанией, исключает её из поиска без сайта', () => {
+  const info = require('../site-info.js');
+  const p = { site: 'https://old.example.org/' };
+  const url = 'https://chain.example.org/';
+  info.applyReport(p, ['own', url, '2026-12-29', 'b', p.site], ['unknown', '2026-12-29', url]);
+  assert.equal(info.kind(p), 'own');
+  assert.equal(info.describe(p).label, 'Сайт сети');
+  assert.match(info.describe(p).detail, /филиал/);
+  const categories = { cafe: { name: 'Кафе', syn: [] } };
+  const code = globalSearch.SITE_LABELS.indexOf(info.describe(p).label);
+  const index = globalSearch.prepare({ version: 3, places: [
+    ['n1', 'Кофейня Луна', 59.94, 30.35, '', '', 'ru-spe', 'cafe', code, 1]
+  ], cities: [] }, categories);
+  assert.equal(globalSearch.searchResults(index, 'Луна', categories, search.score, null).totalPlaces, 1);
+  assert.equal(globalSearch.searchResults(index, 'Луна', categories, search.score, null, { noSite: true }).totalPlaces, 0);
+});
+
 test('сайт-визитка не попадает в фильтр без сайта', () => {
   const categories = { beauty: { name: 'Салон красоты', syn: [] } };
   const index = globalSearch.prepare({ version: 3, places: [

@@ -36,19 +36,7 @@ function category(t) {
 function siteStatus(tags, report, id) {
   const site = String(tags.website || tags['contact:website'] || tags.url || '').split(/\s*;\s*/)[0];
   const p = { site, brandSite: tags['brand:website'] || '', operatorSite: tags['operator:website'] || '' };
-  const check = report?.[id];
-  if (Array.isArray(check)) {
-    const [s, url, d, how] = check;
-    p.sourceSite = site;
-    p.chk = { s, url, d, how };
-    const oldLink = report?._links?.[id];
-    const originalDead = Array.isArray(oldLink) && oldLink[0] === 'dead' &&
-      siteInfo.sameUrl(oldLink[2] || site, site);
-    if (['own', 'rec'].includes(s) && siteInfo.safeUrl(url) &&
-        (siteInfo.kind(p) !== 'own' || originalDead)) p.site = url;
-  }
-  const link = report?._links?.[id];
-  if (Array.isArray(link)) p.siteCheck = { status: link[0], date: link[1], url: link[2] || p.sourceSite || p.site };
+  siteInfo.applyReport(p, report?.[id], report?._links?.[id]);
   return Math.max(0, SITE_LABELS.indexOf(siteInfo.describe(p).label));
 }
 const hasContact = tags => Number(['phone', 'contact:phone', 'email', 'contact:email',

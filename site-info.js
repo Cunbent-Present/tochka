@@ -30,18 +30,43 @@
     if (check?.status === 'dead' && (t === 'own' || t === 'minisite' || t === 'booking')) return 'none';
     return t === 'own' || t === 'minisite' ? 'own' : t === 'none' ? 'none' : 'social';
   }
+  // В карточке и в общем поиске выбираем один и тот же URL. Пятое поле
+  // привязывает найденную замену к нерабочей ссылке, даже после новой проверки.
+  function applyReport(p, check, link) {
+    if (Array.isArray(check)) {
+      const [s, url, d, how, replaced] = check;
+      p.sourceSite ??= p.site || '';
+      p.site = p.sourceSite;
+      const dead = Array.isArray(link) && link[0] === 'dead' && sameUrl(link[2] || p.site, p.site);
+      const applicable = kind({ site: p.site }) !== 'own' || dead || sameUrl(replaced, p.site) || sameUrl(url, p.site);
+      const useFound = applicable && (s === 'own' || s === 'rec') && safeUrl(url);
+      if (useFound) p.site = url;
+      p.chk = applicable ? { s, url, d, how } : null;
+    }
+    if (Array.isArray(link)) {
+      const [status, date, url] = link;
+      p.siteCheck = { status, date, url: url || p.sourceSite || p.site };
+    }
+    const current = evidence(p);
+    p.siteDead = current?.status === 'dead' ? current.date : '';
+  }
   function describe(p, now = Date.now()) {
     const url = safeUrl(p.site), t = type(p.site), check = evidence(p);
     const found = p.chk && ['own', 'rec'].includes(p.chk.s) && sameUrl(p.chk.url, p.site);
     const date = check?.date || p.chk?.d || '';
     const stamp = Date.parse(date);
     const stale = Number.isFinite(stamp) && now - stamp > 30 * 864e5;
-    const source = found ? (p.chk.how === 'm' ? 'Сверено вручную с сайтом заведения' : p.chk.how === 'c' ? 'Сайт-визитка, сверен телефон или адрес' : p.chk.how === 'v' ? 'Ссылка из сообщества ВКонтакте' : p.chk.how === 'y' ? 'Карточка Яндекс Бизнеса, сверены название, адрес и телефон' : 'Найден по названию с проверкой совпадения')
+    const network = found && p.chk.how === 'b';
+    const source = network ? 'Адрес сайта сообщила компания' : found ? (p.chk.how === 'm' ? 'Сверено вручную с сайтом заведения' : p.chk.how === 'c' ? 'Сайт-визитка, сверен телефон или адрес' : p.chk.how === 'v' ? 'Ссылка из сообщества ВКонтакте' : p.chk.how === 'y' ? 'Карточка Яндекс Бизнеса, сверены название, адрес и телефон' : 'Найден по названию с проверкой совпадения')
       : url ? (p.mine ? 'Добавлено вами' : 'Ссылка из OpenStreetMap') : '';
     let label, detail;
     if (check?.status === 'dead') {
       label = 'Ссылка не работает';
       detail = 'При проверке страница была недоступна или домен припаркован. У заведения может быть другой сайт.';
+    } else if (network) {
+      label = 'Сайт сети';
+      detail = 'Это общий сайт сети. Уточните, указан ли на нём нужный филиал.';
+      if (check?.status === 'unknown') detail += ' Автоматическая проверка доступности не завершена.';
     } else if (t === 'own' || t === 'minisite') {
       label = t === 'minisite' ? 'Сайт-визитка' : check?.status === 'ok' ? 'Сайт открывался' : 'Сайт указан';
       detail = check?.status === 'ok' ? 'Доступность подтверждена на дату проверки. Сверьте название и адрес заведения.'
@@ -74,7 +99,7 @@
       gis: 'https://2gis.ru/search/' + encodeURIComponent(query)
     };
   }
-  const api = { safeUrl, type, sameUrl, evidence, kind, describe, searchUrl, directoryUrls };
+  const api = { safeUrl, type, sameUrl, evidence, kind, applyReport, describe, searchUrl, directoryUrls };
   root.TochkaSiteInfo = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);

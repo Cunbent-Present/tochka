@@ -10,6 +10,52 @@ import check_sites as check
 
 
 class SiteChecks(unittest.TestCase):
+    def test_brand_punctuation_and_wrong_matches(self):
+        tags = {'amenity': 'cafe'}
+        name = "Pho’n’Roll"
+        self.assertIn('phonroll.ru', check.domain_candidates(name))
+        for title in ["PHO' N' ROLL", "Pho-n-roll", "Phonroll"]:
+            self.assertTrue(check.page_matches(title + ' — вьетнамская кухня в Санкт-Петербурге',
+                                               name, '', 'санкт', tags))
+        for page in ['Phonroller — кафе в Санкт-Петербурге', 'Pho N Roll — кафе в Москве',
+                     'Pho N Roll — ремонт телефонов в Санкт-Петербурге']:
+            self.assertFalse(check.page_matches(page, name, '', 'санкт', tags))
+
+    def test_dead_site_replaced_without_vk_and_rechecked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            out = data / 'checks'
+            out.mkdir()
+            report = out / 'ru-test.json'
+            old, new = 'https://www.phonrollcafe.ru', 'https://phonroll.ru/'
+            (data / 'index.json').write_text(json.dumps({'regions': [
+                {'slug': 'ru-test', 'name': 'Санкт-Петербург'}]}), encoding='utf8')
+            (data / 'ru-test.json').write_text(json.dumps([
+                [i, 59.94, 30.35, {'name': "Pho'n'Roll", 'amenity': 'cafe',
+                                  'contact:website': old if i in ('cached', 'fresh') else 'https://' + i + '.example'}]
+                for i in ['cached', 'fresh', 'timeout', 'live']]), encoding='utf8')
+            report.write_text(json.dumps({'_links': {'cached': ['dead', '2099-01-01', old]}}), encoding='utf8')
+            with patch.multiple(check, DATA=str(data), OUT=str(out), VK_KEY=''), \
+                    patch.object(check, 'vk_links', return_value={}), patch.object(check, 'push'), \
+                    patch.object(check, 'link_alive', side_effect={old: False, 'https://timeout.example': None,
+                                                                  'https://live.example': True}.__getitem__), \
+                    patch.object(check, 'fetch_page', return_value=(new, "PHO' N' ROLL — кафе в Санкт-Петербурге")) as fetch:
+                check.main()
+                saved = json.loads(report.read_text(encoding='utf8'))
+                for pid in ['cached', 'fresh']:
+                    self.assertEqual(saved[pid][1], new)
+                    self.assertEqual(saved[pid][4], old)
+                    self.assertEqual(saved['_links'][pid][0], 'ok')
+                    saved['_links'][pid][1] = '2020-01-01'
+                self.assertNotIn('live', saved)
+                self.assertNotIn('timeout', saved)
+                self.assertEqual(fetch.call_count, 2)
+                report.write_text(json.dumps(saved), encoding='utf8')
+                with patch.object(check, 'link_alive', return_value=True) as alive:
+                    check.main()
+                self.assertEqual([c.args[0] for c in alive.call_args_list].count(new), 2)
+                self.assertEqual(fetch.call_count, 2)
+
     def test_yandex_business_minisite_is_a_website(self):
         self.assertEqual(check.kind_of('https://art-age.clients.site/'), 'own')
         self.assertEqual(check.kind_of('https://yandex.ru/maps/org/1'), 'social')

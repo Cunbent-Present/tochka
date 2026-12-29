@@ -2,6 +2,22 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const info = require('../site-info.js');
 
+test('замена доступна после повторной проверки и не подменяет новый адрес из OSM', () => {
+  const old = 'https://old.example.org/', next = 'https://new.example.org/';
+  const record = ['own', next, '2026-12-29', 'd', old];
+  const p = { site: old };
+  info.applyReport(p, record, ['ok', '2026-12-29', next]);
+  assert.equal(p.site, next);
+  assert.equal(info.describe(p).label, 'Сайт открывался');
+  info.applyReport(p, record, ['unknown', '2027-01-30', next]);
+  assert.equal(info.kind(p), 'own');
+  assert.equal(p.site, next);
+  const edited = { site: 'https://branch.example.org/' };
+  info.applyReport(edited, record, ['ok', '2027-01-30', next]);
+  assert.equal(edited.site, 'https://branch.example.org/');
+  assert.equal(info.describe(edited).date, '');
+});
+
 test('пустое поле не доказывает отсутствие сайта', () => {
   const result = info.describe({});
   assert.equal(result.label, 'Нет данных о сайте');

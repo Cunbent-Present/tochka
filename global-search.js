@@ -11,7 +11,7 @@
   };
   const SITE_LABELS = ['Нет данных о сайте', 'Сайт указан', 'Сайт открывался', 'Ссылка не работает',
     'Страница в соцсети', 'Страница в каталоге', 'Онлайн-запись / мини-страница',
-    'Сайт пока не подтверждён', 'Проверка не завершена', 'Есть сайт бренда или оператора', 'Сайт-визитка'];
+    'Сайт пока не подтверждён', 'Проверка не завершена', 'Есть сайт бренда или оператора', 'Сайт-визитка', 'Сайт сети'];
 
   function prepare(payload, categories) {
     if (![1, 2, 3].includes(payload?.version) || !Array.isArray(payload.places) || !Array.isArray(payload.cities))
@@ -40,7 +40,7 @@
 
   function eligible(index, place, filters = {}) {
     if (filters.category && filters.category !== 'all' && place.cat !== filters.category) return false;
-    if (filters.noSite && [1, 2, 10].includes(place.siteCode)) return false;
+    if (filters.noSite && [1, 2, 10, 11].includes(place.siteCode)) return false;
     if (filters.hasContact && place.hasContact !== true) return false;
     const city = normalize(filters.city);
     if (city) {

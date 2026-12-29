@@ -268,22 +268,14 @@ function applyChecks(m) {
   }
   for (const [id, v] of Object.entries(m)) {
     if (id.startsWith('_') || !Array.isArray(v)) continue;
-    const [s, url, d, how] = v;
     const p = places.get(id); if (!p) continue;
-    p.sourceSite ??= p.site;
-    p.chk = { s, d, how, url };
-    const oldLink = m._links?.[id];
-    const originalDead = Array.isArray(oldLink) && oldLink[0] === 'dead' &&
-      TochkaSiteInfo.sameUrl(oldLink[2] || p.site, p.site);
-    if ((s === 'own' || s === 'rec') && TochkaSiteInfo.safeUrl(url) &&
-        (siteKind(p) !== 'own' || originalDead)) p.site = url;
+    TochkaSiteInfo.applyReport(p, v, m._links?.[id]);
     leadCache.delete(p);
   }
   for (const [id, value] of Object.entries(m._links || {})) {
     const p = places.get(id); if (!p || !Array.isArray(value)) continue;
-    const [status, date, url] = value;
-    p.siteCheck = { status, date, url: url || p.sourceSite || p.site };
-    p.siteDead = TochkaSiteInfo.evidence(p)?.status === 'dead' ? date : '';
+    if (Array.isArray(m[id])) continue;
+    TochkaSiteInfo.applyReport(p, null, value);
     leadCache.delete(p);
   }
 }
