@@ -27,7 +27,7 @@
 <link rel="stylesheet" href="style.css?v=20261213-gray1">
   <link rel="stylesheet" href="workspace.css?v=20261213-gray1">
 <link rel="stylesheet" href="buttons.css?v=20261213-flat-onest">
-<link rel="stylesheet" href="design-refresh.css?v=4">
+<link rel="stylesheet" href="design-refresh.css?v=5">
 <link rel="stylesheet" href="theme-gray.css?v=20261213-gray1">
 <link rel="stylesheet" href="admin-leads.css?v=20261215-admin1">
 </head>
@@ -193,7 +193,11 @@
     <div class="sheet-h"><h3 id="msTitle">Написать</h3><button class="x" id="msx" type="button" aria-label="Закрыть">×</button></div>
     <div id="msSend" class="ms-body">
       <div class="tpl-chips" id="tplChips"></div>
-      <textarea id="msText" rows="7" aria-label="Текст сообщения"></textarea>
+      <div id="proposalTools" hidden>
+        <span id="proposalWhy" class="small"></span>
+        <button type="button" id="proposalNext" aria-controls="msText">Другая идея</button>
+      </div>
+      <textarea id="msText" rows="9" aria-label="Текст сообщения"></textarea>
       <div class="ms-opts">
          <span class="small">После отправки отметьте сообщение в «Точке».</span>
         <label><input type="checkbox" id="msRemind" checked> Напомнить через 3 дня</label>
@@ -204,7 +208,7 @@
     </div>
     <div id="msTpl" class="ms-body" hidden>
       <label class="fld">Подпись в конце сообщения<input id="sign" type="text" placeholder="Например: Иван, делаю сайты · @username" autocomplete="off"></label>
-      <p class="small">Подставляется автоматически: <code>{название}</code> <code>{категория}</code> <code>{город}</code> <code>{про_сайт}</code> <code>{подпись}</code></p>
+      <p class="small">Подставляется автоматически: <code>{название}</code> <code>{категория}</code> <code>{город}</code> <code>{про_сайт}</code> <code>{идея}</code> <code>{подпись}</code></p>
       <div id="tplList"></div>
       <div class="ms-acts"><button class="btn" id="tplAdd" type="button">+ Новый шаблон</button><button class="btn" id="tplReset" type="button">Вернуть стандартные</button><button class="btn pri" id="tplDone" type="button">Готово</button></div>
     </div>
@@ -372,10 +376,11 @@
 <script src="search.js?v=20261129-search1"></script>
 <script src="global-search.js?v=20261229-contacts"></script>
 <script src="site-info.js?v=20261229-recheck"></script>
+<script src="proposals.js?v=20261229-offers"></script>
 <script src="crm-stats.js?v=20261229-contacts"></script>
 <script src="social-links.js?v=20261202-dm1"></script>
 <script src="admin-leads.js?v=20261215-admin1"></script>
-<script src="app.js?v=20261229-contacts"></script>
+<script src="app.js?v=20261229-offers"></script>
 <script src="workspace.js?v=20261213-gray1"></script>
 
 <script src="push.js?v=20261127-guide"></script>

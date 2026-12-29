@@ -1,11 +1,12 @@
 // Кэширует оболочку приложения, чтобы оно быстро открывалось и ставилось на телефон.
-const CACHE = 'tochka-v70-contacts';
+const CACHE = 'tochka-v71-proposals';
 const DATA_CACHE = 'tochka-data-v1';
 const MAX_DATA_FILES = 16;
 const CORE = [
   './', 'index.html', 'typography.css?v=20261211-commissioner', 'fonts/commissioner-variable.ttf', 'style.css?v=20261213-gray1', 'search.js?v=20261129-search1', 'global-search.js?v=20261229-contacts', 'site-info.js?v=20261229-recheck', 'crm-stats.js?v=20261229-contacts',
-  'app.js?v=20261229-contacts', 'social-links.js?v=20261202-dm1', 'admin-leads.js?v=20261215-admin1', 'admin-leads.css?v=20261215-admin1', 'workspace.css?v=20261213-gray1', 'workspace.js?v=20261213-gray1',
-  'buttons.css?v=20261213-flat-onest', 'design-refresh.css?v=4', 'theme-gray.css?v=20261213-gray1', 'push.js?v=20261127-guide',
+  'proposals.js?v=20261229-offers',
+  'app.js?v=20261229-offers', 'social-links.js?v=20261202-dm1', 'admin-leads.js?v=20261215-admin1', 'admin-leads.css?v=20261215-admin1', 'workspace.css?v=20261213-gray1', 'workspace.js?v=20261213-gray1',
+  'buttons.css?v=20261213-flat-onest', 'design-refresh.css?v=5', 'theme-gray.css?v=20261213-gray1', 'push.js?v=20261127-guide',
   'completeness.js', 'diamond-3d.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'
 ];

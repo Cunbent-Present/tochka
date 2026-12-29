@@ -2041,14 +2041,15 @@ $('#export').onclick = () => {
 /* ---------- «Написать»: шаблоны сообщений ---------- */
 const TPL_KEY = 'tochka-tpl', SIGN_KEY = 'tochka-sign', CLIENT_DRAFT_KEY = 'tochka-client-draft';
 const DEFAULT_TPL = [
-  { n: 'Знакомство', t: 'Здравствуйте! Смотрю «{название}» на карте и вижу, что {про_сайт}. Я делаю сайты для салонов и барбершопов: с ценами, мастерами и онлайн-записью. Могу бесплатно показать, как мог бы выглядеть ваш сайт. Интересно?{подпись}' },
-  { n: 'Коротко', t: 'Добрый день! Делаю сайты для салонов и барбершопов. Для «{название}» могу сделать простой сайт с онлайн-записью примерно за неделю. Показать примеры работ?{подпись}' },
+  { n: 'Знакомство', t: 'Здравствуйте! Есть идея для «{название}». {идея} Показать пример?{подпись}' },
+  { n: 'Коротко', t: 'Добрый день! Могу набросать первый экран сайта для «{название}». Вам это интересно?{подпись}' },
   { n: 'Повторно', t: 'Здравствуйте! Пишу ещё раз насчёт сайта для «{название}». Если тема актуальна — покажу примеры и отвечу на вопросы. Если нет, просто напишите, больше не побеспокою.{подпись}' }
 ];
 let tpls = store.get(TPL_KEY, null) || DEFAULT_TPL.map(x => ({ ...x }));
 let sign = store.get(SIGN_KEY, '');
 let clientDraft = store.get(CLIENT_DRAFT_KEY, '');
-let msgPlace = null, msgDraft = null, tplIdx = 0, msgUseClientDraft = false, logged = false;
+let msgPlace = null, msgDraft = null, msgSource = 'idea', ideaIndex = 0, logged = false;
+const msgEdits = new Map();
 $('#clientDraft').value = clientDraft;
 $('#clientDraft').oninput = () => { clientDraft = $('#clientDraft').value; store.set(CLIENT_DRAFT_KEY, clientDraft); };
 function closeClientTemplates() { $('#clientTplSheet').hidden = true; $('#clientTemplates').focus(); }
@@ -2074,9 +2075,9 @@ $('#clientTplAdd').onclick = () => { tpls.push({ n: 'Моя заготовка',
 $('#clientTplClose').onclick = closeClientTemplates;
 $('#clientTplSheet').addEventListener('click', e => { if (e.target.id === 'clientTplSheet') closeClientTemplates(); });
 const ABOUT_SITE = {
-  none: 'в источнике не удалось найти работающий сайт',
-  social: 'у вас указана страница в соцсети, каталоге или сервисе записи',
-  own: 'у вас уже есть сайт — могу сделать его современнее и удобнее для записи'
+  none: 'информацию о сайте стоит уточнить',
+  social: 'в карточке есть ссылка на соцсеть, каталог или сервис записи',
+  own: 'в карточке есть ссылка на сайт'
 };
 function nearestCity(lat, lon) {
   let best = '', bd = Infinity;
@@ -2084,30 +2085,27 @@ function nearestCity(lat, lon) {
   return bd < 60000 ? best : '';
 }
 function fillTpl(t, p) {
-  return t.replace(/\{название\}/g, p.name)
-    .replace(/\{категория\}/g, CATS[p.cat].name.toLowerCase())
-    .replace(/\{город\}/g, p.city || nearestCity(p.lat, p.lon))
-    .replace(/\{про_сайт\}/g, ABOUT_SITE[siteKind(p)])
-    .replace(/\{подпись\}/g, sign.trim() ? '\n\n' + sign.trim() : '');
+  const vars = {
+    название: p.name || '', категория: CATS[p.cat]?.name.toLowerCase() || '',
+    город: p.city || nearestCity(p.lat, p.lon), про_сайт: ABOUT_SITE[siteKind(p)],
+    подпись: sign.trim() ? '\n\n' + sign.trim() : '',
+    идея: TochkaProposals.compose(p).idea
+  };
+  return t.replace(/\{([^{}]+)\}/g, (token, key) => Object.hasOwn(vars, key) ? vars[key] : token);
+}
+function preferredSource(p) {
+  if (clientDraft.trim()) return 'client';
+  if (contactedPlaceIds.has(String(p.id)) && tpls.length > 2) return tpls[2];
+  return store.get(TPL_KEY, null) && tpls.length ? tpls[0] : 'idea';
 }
 function socialDraftFor(p) {
-  if (clientDraft.trim()) return fillTpl(clientDraft, p);
-  const repeat = notes.some(n => n.pid === p.id && n.s && n.s !== 'new');
-  if (!store.get(TPL_KEY, null) && !repeat) return emailDraftFor(p).body;
-  const source = tpls.length ? tpls : DEFAULT_TPL;
-  return fillTpl(source[repeat && source.length > 2 ? 2 : 0].t, p);
+  const source = preferredSource(p);
+  if (source === 'idea') return emailDraftFor(p).body;
+  return fillTpl(source === 'client' ? clientDraft : source.t, p);
 }
-const EMAIL_IDEA = {
-  barber: 'услуги, цены, мастера и удобная запись', beauty: 'услуги, цены, мастера и удобная запись',
-  nails: 'услуги, цены, работы мастеров и удобная запись',
-  cafe: 'меню, часы работы и связь с гостями', restaurant: 'меню, бронирование и связь с гостями',
-  bakery: 'ассортимент, адрес и связь с покупателями', flowers: 'каталог букетов и удобный заказ',
-  pet: 'товары, часы работы и связь с покупателями', vet: 'услуги, врачи и запись на приём'
-};
-function emailDraftFor(p, address) {
-  const subject = `Идея сайта для «${p.name}»`;
-  const body = `Здравствуйте!\n\nУвидел «${p.name}» на карте. Я занимаюсь созданием сайтов для небольших компаний. Для вас можно было бы сделать страницу, где собраны ${EMAIL_IDEA[p.cat] || 'услуги, цены и удобная связь с клиентами'}.\n\nЕсли вам это актуально, я с удовольствием покажу пример оформления и отвечу на вопросы. Буду благодарен за ответ.${sign.trim() ? '\n\nС уважением,\n' + sign.trim() : ''}`;
-  return { address, subject, body };
+function emailDraftFor(p, address, variant = 0) {
+  const { text, subject } = TochkaProposals.compose(p, variant);
+  return { address, subject, body: text + (sign.trim() ? '\n\n' + sign.trim() : '') };
 }
 $('#draftEmails').onclick = async () => {
   if (privateModeOn()) return privateModeMessage();
@@ -2148,9 +2146,9 @@ function openMsg(p) {
   if (privateModeOn()) return privateModeMessage();
   msgPlace = p; logged = false;
   msgDraft = notes.find(n => n.pid === p.id && n.mailDraft && n.s === 'new') || null;
-  msgUseClientDraft = !!clientDraft.trim() && !msgDraft;
-  const exists = notes.find(n => n.pid === p.id && n.s && n.s !== 'new');
-  tplIdx = exists && tpls.length > 2 ? 2 : 0;   // уже писали — предлагаем «Повторно»
+  msgEdits.clear();
+  ideaIndex = 0;
+  msgSource = msgDraft ? 'mail' : preferredSource(p);
   $('#msTitle').textContent = 'Написать: ' + p.name;
   $('#msSend').hidden = false; $('#msTpl').hidden = true;
   drawMsg();
@@ -2159,12 +2157,30 @@ function openMsg(p) {
 function drawMsg() {
   const p = msgPlace; if (!p) return;
   if (!tpls.length) tpls = DEFAULT_TPL.map(x => ({ ...x }));
-  tplIdx = Math.min(tplIdx, tpls.length - 1);
-  $('#tplChips').innerHTML = (clientDraft.trim() ? `<button type="button" class="chip" data-client-draft aria-pressed="${msgUseClientDraft}">Черновик из «Клиентов»</button>` : '') +
-    tpls.map((x, i) => `<button type="button" class="chip" data-tpl="${i}" aria-pressed="${!msgUseClientDraft && i === tplIdx}">${esc(x.n || 'Шаблон ' + (i + 1))}</button>`).join('');
-  $('#tplChips').querySelector('[data-client-draft]')?.addEventListener('click', () => { msgDraft = null; msgUseClientDraft = true; drawMsg(); });
-  $('#tplChips').querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => { msgDraft = null; msgUseClientDraft = false; tplIdx = +b.dataset.tpl; drawMsg(); });
-  $('#msText').value = msgDraft ? msgDraft.mailBody : fillTpl(msgUseClientDraft ? clientDraft : tpls[tplIdx].t, p);
+  const sources = [{ value: 'idea', label: 'По карточке' }];
+  if (msgDraft) sources.push({ value: 'mail', label: 'Черновик письма' });
+  if (clientDraft.trim()) sources.push({ value: 'client', label: 'Черновик из «Клиентов»' });
+  tpls.forEach((x, i) => sources.push({ value: x, label: x.n || 'Шаблон ' + (i + 1) }));
+  if (!sources.some(s => s.value === msgSource)) msgSource = 'idea';
+  const chips = $('#tplChips');
+  chips.innerHTML = sources.map(({ value, label }, i) =>
+    `<button type="button" class="chip" data-source="${i}" aria-pressed="${value === msgSource}">${esc(label)}</button>`).join('');
+  chips.querySelectorAll('button').forEach(b => b.onclick = () => {
+    msgSource = sources[+b.dataset.source].value;
+    drawMsg();
+    chips.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+  });
+  const proposal = emailDraftFor(p, p.email, ideaIndex);
+  const auto = msgSource === 'idea';
+  $('#proposalTools').hidden = !auto;
+  const category = TochkaProposals.category(p) === 'detailing' ? 'Детейлинг' : CATS[p.cat]?.name || 'Другая сфера';
+  $('#proposalWhy').textContent = category + ' · ' + TochkaSiteInfo.describe(p).label;
+  $('#proposalNext').onclick = () => { ideaIndex = 1 - ideaIndex; drawMsg(); };
+  const key = auto ? 'idea' + ideaIndex : msgSource;
+  const editor = $('#msText');
+  editor.value = msgEdits.get(key) ?? (auto ? proposal.body : msgSource === 'mail' ? msgDraft.mailBody :
+    fillTpl(msgSource === 'client' ? clientDraft : msgSource.t, p));
+  editor.oninput = () => msgEdits.set(key, editor.value);
   const wa = p.phone && waNumber(p.phone);
   const acts = [`<button class="btn pri" type="button" data-act="copy">Скопировать текст</button>`];
   if (p.tg) acts.push(`<a class="btn" data-act="open" href="${esc(handle(p.tg, 'https://t.me/'))}" target="_blank" rel="noopener">Telegram</a>`);
@@ -2184,7 +2200,7 @@ function drawMsg() {
     if (act === 'wa') b.href = `https://wa.me/${wa}?text=${encodeURIComponent(text)}`;
     if (act === 'mail') {
       const address = p.email;
-      const subject = msgDraft?.mailSubject || `Сайт для «${p.name}»`;
+      const subject = auto ? proposal.subject : (msgSource === 'mail' && msgDraft.mailSubject) || `Сайт для «${p.name}»`;
       b.href = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(address)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
       toast('Письмо откроется в Gmail. После отправки отметьте его в «Точке».', 3800);
     }
@@ -2204,7 +2220,7 @@ function logContact(p) {
   if ($('#msRemind').checked) n.r = dayAt(3);
   saveNotes(); drawNotes();
 }
-function closeMsg() { $('#ms').hidden = true; msgPlace = null; }
+function closeMsg() { $('#ms').hidden = true; msgPlace = null; msgDraft = null; msgEdits.clear(); }
 $('#msx').onclick = closeMsg;
 $('#ms').addEventListener('click', e => { if (e.target.id === 'ms') closeMsg(); });
 // редактор своих шаблонов
