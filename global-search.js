@@ -39,6 +39,7 @@
   }
 
   function eligible(index, place, filters = {}) {
+    if (filters.excludeIds?.has(String(place.id))) return false;
     if (filters.category && filters.category !== 'all' && place.cat !== filters.category) return false;
     if (filters.noSite && [1, 2, 10, 11].includes(place.siteCode)) return false;
     if (filters.hasContact && place.hasContact !== true) return false;

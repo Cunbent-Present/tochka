@@ -696,7 +696,7 @@ async function geocode(q) {
     cityMatches = TochkaGlobalSearch.suggestCities(index, q, 8);
     const center = viewCenter();
     cityPlaceMatches = q.length >= 3 ? TochkaGlobalSearch.suggestPlaces(index, q, CATS,
-      TochkaSearch.score, { lat: center.lat, lon: center.lng }, 6) : [];
+      TochkaSearch.score, { lat: center.lat, lon: center.lng }, 6, contactFilters()) : [];
     $('#cres').innerHTML = cityMatches.map((x, i) =>
       `<button class="res" type="button" data-city-i="${i}">${esc(x.name)}<small>${esc(x.region || 'Город')}</small></button>`).join('') +
       cityPlaceMatches.map((p, i) => `<button class="res" type="button" data-place-i="${i}">${esc(p.name)}<small>${esc([p.city, p.addr].filter(Boolean).join(', '))}</small></button>`).join('') ||
@@ -1416,6 +1416,17 @@ if (authOn()) {
 
 /* ---------- фильтр и поиск ---------- */
 let cat = 'all', noSite = false, favOnly = false, sel = null, visible = [];
+let contactMode = 'all', adminVisibleIds = null;
+function contactFilters() {
+  return contactMode === 'no' ? { excludeIds: contactedPlaceIds } : {};
+}
+function setContactMode(mode) {
+  contactMode = mode;
+  uncontactedChip.setAttribute('aria-pressed', String(mode === 'no'));
+  $('#globalUncontacted').checked = mode === 'no';
+  applyFilter();
+  if (!globalBox.hidden) updateGlobalFilters();
+}
 function matches(p, q) {
   if (favOnly && !favs[p.id]) return false;
   if (cat !== 'all' && p.cat !== cat) return false;
@@ -1430,6 +1441,9 @@ function applyFilter() {
   const q = norm($('#q').value.trim()).replace(/[,.]/g, ' ');
   $('#clear').hidden = !q;
   visible = [...places.values()].filter(p => matches(p, q));
+  // Для вкладки «Уже написал» сохраняем отбор админа до исключения контактов.
+  adminVisibleIds = adminLeadsActive() ? new Set(visible.map(p => String(p.id))) : null;
+  if (contactMode === 'no') visible = visible.filter(p => !contactedPlaceIds.has(String(p.id)));
   $('#adminLeadCount').textContent = adminLeadsActive()
     ? `${visible.length} ${plural(visible.length, ['кандидат', 'кандидата', 'кандидатов'])} среди загруженных заведений`
     : 'Выберите город и включите режим, чтобы увидеть кандидатов.';
@@ -1469,7 +1483,7 @@ async function showGlobalResults() {
     $('#globalHasContact').title = index.version < 3 ? 'Подождите обновления базы поиска' : '';
     const center = viewCenter();
     const search = TochkaGlobalSearch.searchResults(index, q, CATS, TochkaSearch.score,
-      { lat: center.lat, lon: center.lng }, globalFilters, 12);
+      { lat: center.lat, lon: center.lng }, { ...globalFilters, ...contactFilters() }, 12);
     globalMatches = search.results;
     globalList.innerHTML = `<span class="group">${q.length >= 3 ? `Найдено заведений: ${search.totalPlaces.toLocaleString('ru-RU')}` : 'Для поиска заведений введите ещё символ'}${globalMatches.length ? ` · результатов в списке: ${globalMatches.length}` : ''}</span>`
       + (globalMatches.length ? globalMatches.map((result, i) => {
@@ -1490,11 +1504,13 @@ $('#globalCategory').onchange = e => { globalFilters.category = e.target.value; 
 $('#globalCityFilter').oninput = e => { globalFilters.city = e.target.value.trim(); clearTimeout(globalTimer); globalTimer = setTimeout(showGlobalResults, 220); };
 $('#globalNoSite').onchange = e => { globalFilters.noSite = e.target.checked; updateGlobalFilters(); };
 $('#globalHasContact').onchange = e => { globalFilters.hasContact = e.target.checked; updateGlobalFilters(); };
+$('#globalUncontacted').onchange = e => setContactMode(e.target.checked ? 'no' : 'all');
 $('#globalReset').onclick = () => {
   Object.assign(globalFilters, { category: 'all', city: '', noSite: false, hasContact: false });
   $('#globalCategory').value = 'all'; $('#globalCityFilter').value = '';
   $('#globalNoSite').checked = false; $('#globalHasContact').checked = false;
-  updateGlobalFilters();
+  if (contactMode === 'no') setContactMode('all');
+  else updateGlobalFilters();
 };
 $('#q').addEventListener('input', () => {
   clearTimeout(globalTimer);
@@ -1525,6 +1541,9 @@ function chip(label, color, on, onclick, extra = '') {
   b.onclick = () => onclick(b); chips.appendChild(b); return b;
 }
 const catChips = [];
+const uncontactedChip = chip('Ещё не писал', null, false, () =>
+  setContactMode(contactMode === 'no' ? 'all' : 'no'), 'uncontacted');
+uncontactedChip.title = 'Скрыть заведения, отмеченные в блокноте как уже обработанные';
 const pickCat = k => b => { cat = k; catChips.forEach(x => x.setAttribute('aria-pressed', x === b)); applyFilter(); };
 catChips.push(chip('Все', null, true, pickCat('all')));
 for (const [k, v] of Object.entries(CATS)) catChips.push(chip(v.name, k, false, pickCat(k)));
@@ -1545,7 +1564,8 @@ function setAdminLeadMode(on) {
     cat = 'all'; catChips.forEach(b => b.setAttribute('aria-pressed', String(b === catChips[0])));
     noSite = false; noSiteChip.setAttribute('aria-pressed', 'false');
     favOnly = false; favChip.setAttribute('aria-pressed', 'false');
-    contactedOnly = false; sortMode = 'lead';
+    if (contactMode === 'yes') contactMode = 'all';
+    sortMode = 'lead';
     $('#q').value = ''; hideGlobalResults();
   }
   syncAdminLeadControls();
@@ -1582,7 +1602,6 @@ function visibleInView() {
   return visible.filter(p => b.contains([p.lon, p.lat]));
 }
 let sortMode = store.get('tochka-sort', 'near');
-let contactedOnly = false;
 const plural = (n, f) => f[(n % 10 === 1 && n % 100 !== 11) ? 0 : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? 1 : 2];
 const fmtDist = d => d < 1000 ? Math.round(d / 10) * 10 + ' м' : (d / 1000).toFixed(1).replace('.', ',') + ' км';
 function itemHtml({ p, d }, contactedPlaceIds) {
@@ -1600,6 +1619,7 @@ function bindItems(root) {
   });
 }
 function emptyText() {
+  if (contactMode === 'no') return 'Новых заведений не найдено. Измените район или отключите фильтр «Ещё не писал».';
   return adminLeadsActive() ? 'Среди загруженных заведений подходящих пока нет. Выберите другой город или режим соцсетей.'
     : favOnly ? 'В избранном пока ничего нет. Откройте заведение и нажмите ☆ рядом с названием.'
     : viewZoom() < MIN_LOAD_ZOOM ? 'Приблизьте карту или выберите город, чтобы загрузить заведения.'
@@ -1611,9 +1631,8 @@ const skeleton = n => Array.from({ length: n }, () => '<div class="item skel" ar
 const emptyHtml = text => `<div class="empty"><svg class="empty-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.13 9.51A8.5 8.5 0 1 1 14.49 3.87"/><circle cx="18" cy="6" r="2.6"/></svg>${text}</div>`;
 function drawList() {
   const c = viewCenter(), cc = [c.lat, c.lng];
-  const contactedPlaceIds = new Set(notes.filter(n => n.pid != null && ['sent', 'reply', 'deal', 'ignore', 'no'].includes(n.s)).map(n => String(n.pid)));
+  const contactedOnly = contactMode === 'yes';
   const src = favOnly || adminLeadsActive() ? visible : visibleInView();
-  const adminVisibleIds = adminLeadsActive() ? new Set(visible.map(p => String(p.id))) : null;
   const contactedPlaces = new Map();
   notes.forEach(n => {
     if (!contactedPlaceIds.has(String(n.pid))) return;
@@ -1632,15 +1651,29 @@ function drawList() {
   const countText = listSource.length > rows.length ? `Показаны ${rows.length} из ${listSource.length.toLocaleString('ru-RU')}` : `${rows.length}`;
   if (current === 'v-list') {
     const L = $('#list');
-    L.innerHTML = `<div class="list-head"><div><b>${contactedOnly ? 'Уже написал' : adminLeadsActive() ? (adminLeadsSocial === 'both' ? 'Лучшие · VK и Instagram' : 'Лучшие · VK или Instagram') : favOnly ? 'Избранное' : 'Рядом'}: ${countText}</b><div class="small">${adminLeadsActive() ? 'Высокий потенциал · среди загруженных заведений · ссылки проверяйте вручную' : contactedOnly ? 'Отмечено в блокноте' : `${loading ? 'База района ещё загружается · ' : ''}загружено ${places.size.toLocaleString('ru-RU')}`}</div></div>
+    const heading = contactedOnly ? 'Уже написал' : adminLeadsActive()
+      ? (adminLeadsSocial === 'both' ? 'Лучшие · VK и Instagram' : 'Лучшие · VK или Instagram')
+      : favOnly ? 'Избранное' : 'Рядом';
+    const hint = contactMode === 'no' ? 'Исключены контакты по отметкам в блокноте'
+      : contactedOnly ? 'Отмечено в блокноте'
+      : adminLeadsActive() ? 'Высокий потенциал · среди загруженных заведений · ссылки проверяйте вручную'
+      : `${loading ? 'База района ещё загружается · ' : ''}загружено ${places.size.toLocaleString('ru-RU')}`;
+    L.innerHTML = `<div class="list-head"><div><b>${heading}: ${countText}</b><div class="small">${hint}</div></div>
       <div class="list-head-actions"><div class="seg" role="group" aria-label="Показать заведения">
-        <button type="button" data-contacted="all" aria-pressed="${!contactedOnly}">Все</button>
+        <button type="button" data-contacted="all" aria-pressed="${contactMode === 'all'}">Все</button>
+        <button type="button" data-contacted="no" aria-pressed="${contactMode === 'no'}">Ещё не писал</button>
         <button type="button" data-contacted="yes" aria-pressed="${contactedOnly}">Уже написал · ${contactedPlaces.size}</button>
       </div><div class="seg" role="group" aria-label="Сортировка">
         <button type="button" data-sort="near" aria-pressed="${sortMode === 'near'}">Ближе</button>
         <button type="button" data-sort="lead" aria-pressed="${sortMode === 'lead'}" title="Сначала те, кому больше всего нужен сайт">Лучшие клиенты</button>
       </div></div></div>` + (rows.length ? rows.map(row => itemHtml(row, contactedPlaceIds)).join('') : contactedOnly ? emptyHtml('Пока нет заведений с отметкой «Написал». Статус можно выбрать в блокноте.') : loading ? skeleton(6) : emptyHtml(emptyText()));
-    L.querySelectorAll('[data-contacted]').forEach(b => b.onclick = () => { contactedOnly = b.dataset.contacted === 'yes'; if (contactedOnly) contactedPlaces.forEach(p => { if (!places.has(p.id)) places.set(p.id, p); }); drawList(); L.scrollTop = 0; });
+    L.querySelectorAll('[data-contacted]').forEach(b => b.onclick = () => {
+      const mode = b.dataset.contacted;
+      if (mode === 'yes') contactedPlaces.forEach(p => { if (!places.has(p.id)) places.set(p.id, p); });
+      setContactMode(mode);
+      L.scrollTop = 0;
+      L.querySelector('[data-contacted="' + mode + '"]')?.focus({ preventScroll: true });
+    });
     L.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { if (b.dataset.sort === 'lead' && needPro('sort')) return; sortMode = b.dataset.sort; store.set('tochka-sort', sortMode); drawList(); L.scrollTop = 0; });
     bindItems(L);
   }
@@ -1883,6 +1916,7 @@ function setStatus(m) { const s = $('#status'); s.textContent = m; s.hidden = !m
 
 /* ---------- блокнот ---------- */
 let notes = store.get(NOTES_KEY, []);
+let contactedPlaceIds = TochkaCrmStats.contactedIds(notes);
 let notePlace = null;    // заведение, из карточки которого открыли блокнот
 const STATUSES = [['new', 'Новый'], ['sent', 'Написал'], ['reply', 'Ответил'], ['deal', 'Договорились'], ['ignore', 'Проигнорировал'], ['no', 'Отказался']];
 const stName = s => (STATUSES.find(x => x[0] === s) || STATUSES[0])[1];
@@ -1891,7 +1925,14 @@ const dayAt = days => { const d = new Date(); d.setHours(10, 0, 0, 0); return d.
 const endOfToday = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d.getTime(); };
 const isDue = n => n.r && n.r <= endOfToday() && !['deal', 'ignore', 'no'].includes(n.s);
 const fmtDay = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
-const saveNotes = () => { if (!store.set(NOTES_KEY, notes)) toast('Не удалось сохранить: память браузера заполнена'); };
+const saveNotes = () => {
+  if (!store.set(NOTES_KEY, notes)) toast('Не удалось сохранить: память браузера заполнена');
+  contactedPlaceIds = TochkaCrmStats.contactedIds(notes);
+  if (contactMode === 'no') {
+    applyFilter();
+    if (!globalBox.hidden) updateGlobalFilters();
+  }
+};
 function drawNotes() {
   $('#cnt').textContent = notes.length;
   const due = notes.filter(isDue).length;

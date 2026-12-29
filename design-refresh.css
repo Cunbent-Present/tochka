@@ -60,5 +60,13 @@
 
 .item .contacted-tag { display: inline-flex; align-items: center; border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line)); background: color-mix(in srgb, var(--ok) 12%, var(--panel)); color: var(--ok); border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .list-head-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.list-head-actions [data-contacted="no"][aria-pressed="true"],
+.chip.uncontacted[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.global-results .global-filters #globalReset { grid-column: 2; }
+@media(max-width:760px) {
+  .list-head-actions { width:100%; justify-content:flex-start }
+  .list-head-actions .seg { width:100%; min-width:0 }
+  .list-head-actions .seg button { flex:1 1 auto; padding:6px 3px; min-height:36px; font-size:12px; line-height:1.2 }
+}
 .list-head-actions [data-contacted="yes"] { color: var(--ok); font-weight: 700; }
 .list-head-actions [data-contacted="yes"][aria-pressed="true"] { background: color-mix(in srgb, var(--ok) 13%, var(--panel)); }

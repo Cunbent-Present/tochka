@@ -78,6 +78,18 @@ test('сайт сети, подтверждённый компанией, иск
   assert.equal(globalSearch.searchResults(index, 'Луна', categories, search.score, null, { noSite: true }).totalPlaces, 0);
 });
 
+test('уже отмеченные в блокноте исключаются до ограничения выдачи по всей базе', () => {
+  const categories = { beauty: { name: 'Салон', syn: [] } };
+  const places = Array.from({length: 16}, (_, i) =>
+    ['n' + i, 'Луна', 55.75, 37.61, 'Москва', 'Улица Луна, ' + i, 'ru-mow', 'beauty', 0, 1]);
+  const index = globalSearch.prepare({ version: 3, places, cities: [] }, categories);
+  const filters = { excludeIds: new Set(places.slice(0, 15).map(p => p[0])), hasContact: true };
+  const result = globalSearch.searchResults(index, 'Луна', categories, search.score, null, filters);
+  assert.equal(result.totalPlaces, 1);
+  assert.deepEqual(globalSearch.suggestPlaces(index, 'Луна', categories, search.score, null, 6, filters).map(p => p.id), ['n15']);
+  assert.equal(globalSearch.searchResults(index, 'Луна', categories, search.score, null).totalPlaces, 16);
+});
+
 test('сайт-визитка не попадает в фильтр без сайта', () => {
   const categories = { beauty: { name: 'Салон красоты', syn: [] } };
   const index = globalSearch.prepare({ version: 3, places: [

@@ -1,6 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { counts, dealTotals } = require('../crm-stats.js');
+const { counts, dealTotals, contactedIds } = require('../crm-stats.js');
+
+test('контакт учитывается по идентификатору заведения, черновики и личные заметки не мешают', () => {
+  const notes = ['sent', 'reply', 'ignore', 'deal', 'no', 'new'].map((s, pid) => ({ pid, s }));
+  notes.push({ pid: '1', s: 'new', mailDraft: true }, { pid: '2', s: 'sent' },
+    { pid: '6', s: 'new', mailDraft: true }, { s: 'sent' }, { pid: '7' });
+  assert.deepEqual([...contactedIds(notes)], ['0', '1', '2', '3', '4']);
+  notes[1].s = 'new';
+  assert.equal(contactedIds(notes).has('1'), false);
+});
 
 test('успех считается по уникальным заведениям, а отказ считается ответом', () => {
   const notes = [

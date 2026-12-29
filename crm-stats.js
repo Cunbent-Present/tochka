@@ -2,6 +2,13 @@
 (function (root) {
   'use strict';
   const order = ['new', 'sent', 'ignore', 'reply', 'no', 'deal'];
+  function contactedIds(notes) {
+    const ids = new Set();
+    for (const note of notes || []) {
+      if (note?.pid != null && order.indexOf(note.s) > 0) ids.add(String(note.pid));
+    }
+    return ids;
+  }
   function counts(notes) {
     const clients = new Map();
     (notes || []).forEach((note, index) => {
@@ -31,6 +38,6 @@
     });
     return { amount: [...amounts.values()].reduce((sum, value) => sum + value, 0), recorded: amounts.size };
   }
-  root.TochkaCrmStats = { counts, dealTotals };
-  if (typeof module !== 'undefined' && module.exports) module.exports = { counts, dealTotals };
+  root.TochkaCrmStats = { counts, dealTotals, contactedIds };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.TochkaCrmStats;
 })(globalThis);
